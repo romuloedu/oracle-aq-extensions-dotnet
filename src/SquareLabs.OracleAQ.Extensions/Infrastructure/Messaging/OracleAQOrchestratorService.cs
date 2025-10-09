@@ -111,7 +111,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                         Wait = 10,
                         Visibility = OracleAQVisibilityMode.OnCommit,
                         DequeueMode = OracleAQDequeueMode.Remove,
-                        NavigationMode = OracleAQNavigationMode.FirstMessage,
+                        NavigationMode = OracleAQNavigationMode.FirstMessage
                     };
 
                     _logger.LogInformation("Conexão estabelecida para a fila '{QueueName}'. Aguardando mensagens...", listenerInfo.QueueName);
@@ -119,7 +119,8 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                     while (!stoppingToken.IsCancellationRequested && connection.State == System.Data.ConnectionState.Open)
                     {
                         using var tx = await connection.BeginTransactionAsync(stoppingToken);
-                        using var queue = new OracleAQQueue(listenerInfo.QueueName, connection);
+                        using var queue = new OracleAQQueue(listenerInfo.QueueName, connection,
+                        OracleAQMessageType.Udt, udtTypeName);
 
                         var message = queue.Dequeue(dequeueOptions);
 
