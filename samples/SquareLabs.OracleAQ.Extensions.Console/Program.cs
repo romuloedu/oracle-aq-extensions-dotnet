@@ -1,2 +1,32 @@
-﻿// See https://aka.ms/new-console-template for more information
-Console.WriteLine("Hello, World!");
+﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using SquareLabs.OracleAQ.Extensions.Infrastructure; // Namespace principal da sua biblioteca
+using System.Reflection;
+
+Console.WriteLine("Aplicação de Exemplo - Listener Oracle AQ");
+Console.WriteLine("-----------------------------------------");
+
+// Usa o Host Genérico para ter acesso a DI, Logging, e Configuração
+var builder = Host.CreateDefaultBuilder(args);
+
+// Configura os serviços da aplicação
+builder.ConfigureServices((hostContext, services) =>
+{
+    // Adiciona e configura a sua biblioteca de listener
+    services.AddOracleAQListeners(options =>
+    {
+        // 1. Informa qual o nome da connection string no appsettings.json
+        // (Este passo é opcional se o nome for o padrão "OracleDb")
+        options.ConnectionStringName = "OracleDb";
+
+        // 2. Registra o mapeamento de UDT que esta aplicação precisa
+        options.RegisterQueueUdt("FILA_CHAMADA_SENHA", "TIPO_MENSAGEM_SENHA");
+
+    }, Assembly.GetExecutingAssembly()); // Escaneia o assembly atual em busca de listeners
+});
+
+// Constrói e executa a aplicação
+var host = builder.Build();
+await host.RunAsync();
+
+Console.WriteLine("Aplicação finalizada.");

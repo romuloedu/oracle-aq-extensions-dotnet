@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -5,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Oracle.ManagedDataAccess.Client;
 using Oracle.ManagedDataAccess.Types;
 using SquareLabs.OracleAQ.Extensions.Application.Interfaces;
+using SquareLabs.OracleAQ.Extensions.Domain.Attributes;
 using SquareLabs.OracleAQ.Extensions.Domain.Interfaces;
 
 namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
@@ -45,11 +47,18 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             foreach (var marker in listenerMarkers)
             {
                 var listenerType = marker.GetType();
+
+                var listenerAttribute = listenerType.GetCustomAttribute<OracleAQListenerAttribute>();
+                if (listenerAttribute is null)
+                {
+                    _logger.LogWarning("A classe listener '{ListenerName}' não possui o atributo [OracleAQListener] e será ignorada.", listenerType.Name);
+                    continue; // Pula para o próximo listener
+                }
+
+                string queueName = listenerAttribute.QueueName;
                 var interfaceType = listenerType.GetInterfaces()
                 .First(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IOracleAQListener<>));
                 var messageType = interfaceType.GetGenericArguments()[0];
-                var tempInstance = (dynamic)Activator.CreateInstance(listenerType)!;
-                string queueName = tempInstance.QueueName;
 
                 _listeners.Add(new ListenerInfo(listenerType, queueName, messageType));
                 _logger.LogInformation("Listener '{ListenerName}' descoberto para a fila '{QueueName}'.", listenerType.Name, queueName);

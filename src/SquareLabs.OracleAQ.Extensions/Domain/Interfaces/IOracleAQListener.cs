@@ -1,3 +1,5 @@
+using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging;
+
 namespace SquareLabs.OracleAQ.Extensions.Domain.Interfaces
 {
     /// <summary>
@@ -5,15 +7,9 @@ namespace SquareLabs.OracleAQ.Extensions.Domain.Interfaces
     /// Esta interface define o contrato para um listener que se inscreve em uma fila Oracle AQ
     /// </summary>
     /// <typeparam name="TMessage">O tipo de mensagem que este listener processa.</typeparam>
-    public interface IOracleAQListener<in TMessage>
+    public interface IOracleAQListener<in TMessage> : IOracleAQListenerMarker
         where TMessage : class
     {
-        /// <summary>
-        /// Obtém o nome da fila à qual este listener está inscrito.
-        /// Esta propriedade é usada para identificar a fila da qual as mensagens serão recebidas.
-        /// </summary>
-        string QueueName { get; }
-
         /// <summary>
         /// Manipula a mensagem recebida da fila Oracle AQ.
         /// Este método é chamado quando uma nova mensagem está disponível na fila.
