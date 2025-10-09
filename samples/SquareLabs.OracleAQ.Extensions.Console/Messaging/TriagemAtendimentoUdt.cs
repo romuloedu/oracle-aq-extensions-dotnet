@@ -3,10 +3,11 @@ using Oracle.ManagedDataAccess.Types;
 
 namespace SquareLabs.OracleAQ.Extensions.Console.Messaging
 {
+    // Especifica o owner/schema se necessário. Formato: "OWNER.TIPO_MENSAGEM_TRIAGEM" ou apenas "TIPO_MENSAGEM_TRIAGEM"
     [OracleCustomTypeMapping("TIPO_MENSAGEM_TRIAGEM")]
     public class TriagemAtendimentoUdt : IOracleCustomType
     {
-       [OracleObjectMapping("CD_TRIAGEM_ATENDIMENTO")]
+        [OracleObjectMapping("CD_TRIAGEM_ATENDIMENTO")]
         public decimal? CdTriagemAtendimento { get; set; }
 
         [OracleObjectMapping("SENHA")]

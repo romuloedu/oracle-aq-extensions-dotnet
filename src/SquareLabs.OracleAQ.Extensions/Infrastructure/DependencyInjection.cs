@@ -32,6 +32,18 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure
         {
             QueueToUdtMap[queueName.ToUpperInvariant()] = udtTypeName.ToUpperInvariant();
         }
+
+        /// <summary>
+        /// Registra um mapeamento entre o nome da fila e o nome do tipo UDT Oracle com schema/owner.
+        /// </summary>
+        /// <param name="queueName">O nome da fila no Oracle AQ.</param>
+        /// <param name="udtTypeName">O nome do tipo UDT no Oracle.</param>
+        /// <param name="schemaOwner">O schema/owner do tipo UDT.</param>
+        public void RegisterQueueUdtWithSchema(string queueName, string udtTypeName, string schemaOwner)
+        {
+            var fullUdtName = $"{schemaOwner}.{udtTypeName}";
+            QueueToUdtMap[queueName.ToUpperInvariant()] = fullUdtName.ToUpperInvariant();
+        }
     }
 
     /// <summary>
