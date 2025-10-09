@@ -1,8 +1,8 @@
 # Oracle AQ Extensions for .NET
 
-![NuGet](https://img.shields.io/nuget/v/SquareLabs.OracleAQ.Extensions?style=for-the-badge)
-![Build Status](https://img.shields.io/github/actions/workflow/status/romuloedu/oracle-aq-extensions-dotnet/build.yml?style=for-the-badge)
-![License](https://img.shields.io/github/license/romuloedu/oracle-aq-extensions-dotnet?style=for-the-badge)
+[![NuGet](https://img.shields.io/nuget/v/SquareLabs.OracleAQ.Extensions?style=for-the-badge&logo=nuget)](https://www.nuget.org/packages/SquareLabs.OracleAQ.Extensions/)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/romuloedu/oracle-aq-extensions-dotnet/build.yml?style=for-the-badge&logo=github)](https://github.com/romuloedu/oracle-aq-extensions-dotnet/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](https://github.com/romuloedu/oracle-aq-extensions-dotnet/blob/main/LICENSE)
 
 Uma biblioteca .NET leve e resiliente para criar listeners (Hosted Services) para o Oracle Advanced Queuing (AQ). Integra-se com injeção de dependência para descobrir e gerenciar seus processadores de mensagens de forma automática, com lógica de reconexão e mapeamento de UDTs embutidos.
 
