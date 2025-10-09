@@ -115,6 +115,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                     };
 
                     _logger.LogInformation("Conexão estabelecida para a fila '{QueueName}'. Aguardando mensagens...", listenerInfo.QueueName);
+                    _logger.LogDebug("Tipo UDT configurado: '{UdtTypeName}' para a fila '{QueueName}'", udtTypeName, listenerInfo.QueueName);
 
                     while (!stoppingToken.IsCancellationRequested && connection.State == System.Data.ConnectionState.Open)
                     {
@@ -122,9 +123,10 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                         using var queue = new OracleAQQueue(listenerInfo.QueueName, connection,
                         OracleAQMessageType.Udt, udtTypeName);
 
-                        var message = queue.Dequeue(dequeueOptions);
+                        _logger.LogDebug("Tentando fazer dequeue da fila '{QueueName}' com tipo UDT '{UdtTypeName}'...",
+                            listenerInfo.QueueName, udtTypeName);
 
-                        if (message?.Payload is not null)
+                        var message = queue.Dequeue(dequeueOptions); if (message?.Payload is not null)
                         {
                             _logger.LogDebug("Mensagem recebida da fila '{QueueName}'.", listenerInfo.QueueName);
                             using var messageScope = _serviceProvider.CreateScope();
@@ -246,8 +248,8 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 {
                     // Força a criação de uma instância do UDT para garantir que ele seja reconhecido
                     // pelo Oracle Client. Isso é necessário para que o mapeamento funcione corretamente.
-                    var udtInstance = Activator.CreateInstance(udtType);
-                    var factoryInstance = Activator.CreateInstance(factoryType);
+                    _ = Activator.CreateInstance(udtType);
+                    _ = Activator.CreateInstance(factoryType);
 
                     _logger.LogInformation("UDT Oracle '{UdtTypeName}' carregado com sucesso para o tipo '{UdtType}' usando factory '{FactoryType}'.",
                         mappingAttribute.UdtTypeName, udtType.Name, factoryType.Name);
