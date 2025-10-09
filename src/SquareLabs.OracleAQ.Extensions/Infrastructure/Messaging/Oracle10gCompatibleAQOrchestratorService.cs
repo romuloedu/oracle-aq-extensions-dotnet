@@ -164,12 +164,20 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 if (payloadParam.Value != null && payloadParam.Value != DBNull.Value)
                 {
                     var payloadString = payloadParam.Value.ToString();
-                    _oracle10gLogger.LogDebug("Payload extraído via abordagem raw: {PayloadString}", payloadString);
 
-                    // Se começar com erro, logga e não processa
+                    // Se começar com erro, verifica se é timeout (normal) ou erro real
                     if (payloadString?.StartsWith("ERRO") == true)
                     {
-                        _oracle10gLogger.LogWarning("Erro no dequeue Oracle 10g: {Error}", payloadString);
+                        // ORA-25228 é timeout normal quando não há mensagens - não é erro
+                        if (payloadString.Contains("ORA-25228"))
+                        {
+                            _oracle10gLogger.LogTrace("Timeout normal no dequeue Oracle 10g (sem mensagens na fila)");
+                        }
+                        else
+                        {
+                            _oracle10gLogger.LogWarning("Erro no dequeue Oracle 10g: {Error}", payloadString);
+                        }
+
                         await tx.RollbackAsync(stoppingToken);
                         return;
                     }
@@ -202,72 +210,29 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         {
             try
             {
-                // Debug detalhado para entender o problema de valores nulos
-                _oracle10gLogger.LogDebug("=== DEBUG DETALHADO ORACLE 10G ===");
-                _oracle10gLogger.LogDebug("Payload Type: {PayloadType}", payload?.GetType()?.FullName ?? "NULL");
-                _oracle10gLogger.LogDebug("Payload ToString: {PayloadString}", payload?.ToString() ?? "NULL");
-                _oracle10gLogger.LogDebug("Message Type: {MessageType}", listenerInfo.MessageType.FullName);
-
-                if (payload != null)
-                {
-                    // Log de propriedades do payload
-                    var properties = payload.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
-                    _oracle10gLogger.LogDebug("Payload tem {PropertyCount} propriedades:", properties.Length);
-
-                    foreach (var prop in properties)
-                    {
-                        try
-                        {
-                            var value = prop.GetValue(payload);
-                            _oracle10gLogger.LogDebug("  - {PropertyName}: {PropertyValue} (Tipo: {PropertyType})",
-                                prop.Name, value?.ToString() ?? "NULL", prop.PropertyType.Name);
-                        }
-                        catch (Exception propEx)
-                        {
-                            _oracle10gLogger.LogWarning(propEx, "Erro ao ler propriedade {PropertyName}", prop.Name);
-                        }
-                    }
-                }
+                _oracle10gLogger.LogDebug("Processando mensagem Oracle 10g - Tipo: {MessageType}", listenerInfo.MessageType.Name);
 
                 using var messageScope = ServiceProvider.CreateScope();
 
                 var listenerInstance = messageScope.ServiceProvider.GetRequiredService(listenerInfo.ListenerType);
                 var mapper = messageScope.ServiceProvider.GetRequiredService<IUdtMapper>();
 
-                _oracle10gLogger.LogDebug("Mapper Type: {MapperType}", mapper.GetType().FullName);
-
                 // Para Oracle 10g, prioriza mapeamento JSON e manual sobre UDT padrão
                 object messageObject = TryOracle10gSpecificMapping(mapper, payload, listenerInfo.MessageType);
 
-                _oracle10gLogger.LogDebug("Message Object Type: {MessageObjectType}", messageObject?.GetType()?.FullName ?? "NULL");
-                _oracle10gLogger.LogDebug("Message Object ToString: {MessageObjectString}", messageObject?.ToString() ?? "NULL");
-
-                if (messageObject != null)
+                if (messageObject == null)
                 {
-                    // Log de propriedades do objeto mapeado
-                    var mappedProperties = messageObject.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
-                    _oracle10gLogger.LogDebug("Objeto mapeado tem {PropertyCount} propriedades:", mappedProperties.Length);
-
-                    foreach (var prop in mappedProperties)
-                    {
-                        try
-                        {
-                            var value = prop.GetValue(messageObject);
-                            _oracle10gLogger.LogDebug("  - {PropertyName}: {PropertyValue} (Tipo: {PropertyType})",
-                                prop.Name, value?.ToString() ?? "NULL", prop.PropertyType.Name);
-                        }
-                        catch (Exception propEx)
-                        {
-                            _oracle10gLogger.LogWarning(propEx, "Erro ao ler propriedade mapeada {PropertyName}", prop.Name);
-                        }
-                    }
+                    _oracle10gLogger.LogWarning("Falha no mapeamento Oracle 10g - objeto resultante é nulo");
+                    return;
                 }
+
+                _oracle10gLogger.LogDebug("Mapeamento Oracle 10g bem-sucedido para {MessageType}", messageObject.GetType().Name);
 
                 var handleMethod = listenerInfo.ListenerType.GetMethod(nameof(IOracleAQListener<object>.HandleMessageAsync))!;
                 var task = (Task)handleMethod.Invoke(listenerInstance, new[] { messageObject, stoppingToken })!;
                 await task;
 
-                _oracle10gLogger.LogDebug("=== FIM DEBUG DETALHADO ===");
+                _oracle10gLogger.LogDebug("Mensagem Oracle 10g processada com sucesso");
             }
             catch (Exception ex)
             {
@@ -285,22 +250,19 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         /// <returns>Objeto mapeado.</returns>
         private object TryOracle10gSpecificMapping(IUdtMapper mapper, object payload, Type messageType)
         {
-            _oracle10gLogger.LogDebug("Iniciando mapeamento específico Oracle 10g...");
-
             // Abordagem 1: Verificar se o payload contém JSON (prioridade para Oracle 10g)
             try
             {
                 var jsonResult = TryJsonMapping(payload, messageType);
                 if (jsonResult != null && HasValidData(jsonResult))
                 {
-                    _oracle10gLogger.LogDebug("✅ Mapeamento JSON bem-sucedido para Oracle 10g");
+                    _oracle10gLogger.LogDebug("Mapeamento JSON bem-sucedido para Oracle 10g");
                     return jsonResult;
                 }
-                _oracle10gLogger.LogDebug("Mapeamento JSON não aplicável, tentando abordagem manual...");
             }
             catch (Exception ex)
             {
-                _oracle10gLogger.LogDebug(ex, "Mapeamento JSON falhou, tentando abordagem manual...");
+                _oracle10gLogger.LogDebug(ex, "Mapeamento JSON falhou, tentando abordagem manual");
             }
 
             // Abordagem 2: Mapeamento manual via reflection (específico para Oracle 10g)
@@ -309,26 +271,24 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 var manualResult = TryManualMapping(payload, messageType);
                 if (manualResult != null && HasValidData(manualResult))
                 {
-                    _oracle10gLogger.LogDebug("✅ Mapeamento manual bem-sucedido para Oracle 10g");
+                    _oracle10gLogger.LogDebug("Mapeamento manual bem-sucedido para Oracle 10g");
                     return manualResult;
                 }
-                _oracle10gLogger.LogDebug("Mapeamento manual não retornou dados válidos, usando fallback...");
             }
             catch (Exception ex)
             {
-                _oracle10gLogger.LogDebug(ex, "Mapeamento manual falhou, usando fallback...");
+                _oracle10gLogger.LogDebug(ex, "Mapeamento manual falhou, usando fallback");
             }
 
             // Abordagem 3: Fallback para mapeamento padrão UDT
             try
             {
                 var defaultResult = MapPayload(mapper, payload, messageType);
-                _oracle10gLogger.LogDebug("Usando resultado do mapeamento UDT padrão como fallback");
                 return defaultResult;
             }
             catch (Exception ex)
             {
-                _oracle10gLogger.LogError(ex, "❌ Todas as abordagens de mapeamento falharam para Oracle 10g");
+                _oracle10gLogger.LogError(ex, "Todas as abordagens de mapeamento falharam para Oracle 10g");
                 throw;
             }
         }
@@ -348,7 +308,6 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             if (payload is JsonPayloadWrapper wrapper)
             {
                 jsonString = wrapper.JsonData;
-                _oracle10gLogger.LogDebug("Processando JsonPayloadWrapper com JSON: {JsonString}", jsonString);
             }
             else
             {
@@ -365,8 +324,6 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                         if (trimmed.StartsWith('{') && trimmed.EndsWith('}'))
                         {
                             jsonString = trimmed;
-                            _oracle10gLogger.LogDebug("Detectado JSON na propriedade '{PropertyName}': {JsonString}",
-                                prop.Name, jsonString);
                             break;
                         }
                     }
@@ -397,15 +354,11 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 };
 
                 var result = JsonSerializer.Deserialize(jsonString, messageType, options1);
-                if (result != null)
-                {
-                    _oracle10gLogger.LogDebug("JSON deserializado com sucesso usando configuração camelCase");
-                    return result;
-                }
+                if (result != null) return result;
             }
-            catch (Exception ex)
+            catch
             {
-                _oracle10gLogger.LogDebug(ex, "Falha na deserialização JSON com camelCase");
+                // Ignora e tenta próxima configuração
             }
 
             // Configuração 2: Case insensitive sem naming policy
@@ -417,30 +370,22 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 };
 
                 var result = JsonSerializer.Deserialize(jsonString, messageType, options2);
-                if (result != null)
-                {
-                    _oracle10gLogger.LogDebug("JSON deserializado com sucesso usando configuração case insensitive");
-                    return result;
-                }
+                if (result != null) return result;
             }
-            catch (Exception ex)
+            catch
             {
-                _oracle10gLogger.LogDebug(ex, "Falha na deserialização JSON case insensitive");
+                // Ignora e tenta próxima configuração
             }
 
             // Configuração 3: Configuração padrão
             try
             {
                 var result = JsonSerializer.Deserialize(jsonString, messageType);
-                if (result != null)
-                {
-                    _oracle10gLogger.LogDebug("JSON deserializado com sucesso usando configuração padrão");
-                    return result;
-                }
+                if (result != null) return result;
             }
-            catch (Exception ex)
+            catch
             {
-                _oracle10gLogger.LogDebug(ex, "Falha na deserialização JSON com configuração padrão");
+                // Ignora falha
             }
 
             return null;
