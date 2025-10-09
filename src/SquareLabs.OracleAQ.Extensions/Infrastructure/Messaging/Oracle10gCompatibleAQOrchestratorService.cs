@@ -112,46 +112,46 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 _oracle10gLogger.LogDebug("Usando abordagem raw para Oracle 10g na fila '{QueueName}' (sem UDT)", listenerInfo.QueueName);
 
                 using var command = connection.CreateCommand();
-                var udtTypeName = ListenerOptions.QueueToUdtMap[listenerInfo.QueueName.ToUpper()];
 
-                // Abordagem para Oracle 10g: extrai dados como JSON string para evitar GET_TYPE_SHAPE
+                // Abordagem para Oracle 10g: dequeue sem especificar tipo UDT específico
                 command.CommandText = $@"
                     DECLARE
                         dequeue_options    DBMS_AQ.DEQUEUE_OPTIONS_T;
                         message_properties DBMS_AQ.MESSAGE_PROPERTIES_T;
                         message_handle     RAW(16);
-                        message            {udtTypeName};
-                        json_payload       CLOB;
+                        raw_payload        RAW(32767);
+                        payload_text       VARCHAR2(32767);
                     BEGIN
                         dequeue_options.wait := 10;
                         dequeue_options.visibility := DBMS_AQ.ON_COMMIT;
                         
+                        -- Dequeue usando payload genérico para evitar problemas de tipo UDT
                         DBMS_AQ.DEQUEUE(
                             queue_name         => '{listenerInfo.QueueName}',
                             dequeue_options    => dequeue_options,
                             message_properties => message_properties,
-                            payload            => message,
+                            payload            => raw_payload,
                             msgid              => message_handle
                         );
                         
-                        -- Constrói JSON manualmente para evitar dependências de UDT
-                        json_payload := '{{' ||
-                            '""cdTriagemAtendimento"":' || NVL(TO_CHAR(message.CD_TRIAGEM_ATENDIMENTO), 'null') || ',' ||
-                            '""senha"":' || CASE WHEN message.SENHA IS NOT NULL THEN '""' || message.SENHA || '""' ELSE 'null' END || ',' ||
-                            '""filaId"":' || NVL(TO_CHAR(message.FILA_ID), 'null') || ',' ||
-                            '""classificacaoNome"":' || CASE WHEN message.CLASSIFICACAO_NOME IS NOT NULL THEN '""' || message.CLASSIFICACAO_NOME || '""' ELSE 'null' END || ',' ||
-                            '""status"":' || CASE WHEN message.STATUS IS NOT NULL THEN '""' || message.STATUS || '""' ELSE 'null' END || ',' ||
-                            '""dataEvento"":' || CASE WHEN message.DATA_EVENTO IS NOT NULL THEN '""' || TO_CHAR(message.DATA_EVENTO, 'YYYY-MM-DD""T""HH24:MI:SS') || '""' ELSE 'null' END ||
-                        '}}';
+                        -- Converte RAW para string se possível
+                        BEGIN
+                            payload_text := UTL_RAW.CAST_TO_VARCHAR2(raw_payload);
+                        EXCEPTION
+                            WHEN OTHERS THEN
+                                payload_text := 'ERRO_CONVERSAO';
+                        END;
                         
-                        :json_payload := json_payload;
+                        :payload_output := payload_text;
                         
                     EXCEPTION
                         WHEN NO_DATA_FOUND THEN
-                            :json_payload := NULL;
+                            :payload_output := NULL;
+                        WHEN OTHERS THEN
+                            :payload_output := 'ERRO: ' || SQLERRM;
                     END;";
 
-                var payloadParam = new OracleParameter("json_payload", OracleDbType.Clob)
+                var payloadParam = new OracleParameter("user_data", OracleDbType.Varchar2, 32767)
                 {
                     Direction = System.Data.ParameterDirection.Output
                 };
@@ -163,13 +163,21 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
 
                 if (payloadParam.Value != null && payloadParam.Value != DBNull.Value)
                 {
-                    var jsonString = payloadParam.Value.ToString();
-                    _oracle10gLogger.LogDebug("JSON extraído via abordagem raw: {JsonString}", jsonString);
+                    var payloadString = payloadParam.Value.ToString();
+                    _oracle10gLogger.LogDebug("Payload extraído via abordagem raw: {PayloadString}", payloadString);
 
-                    // Cria um objeto wrapper para simular o payload UDT
-                    var jsonWrapper = new JsonPayloadWrapper { JsonData = jsonString };
+                    // Se começar com erro, logga e não processa
+                    if (payloadString?.StartsWith("ERRO") == true)
+                    {
+                        _oracle10gLogger.LogWarning("Erro no dequeue Oracle 10g: {Error}", payloadString);
+                        await tx.RollbackAsync(stoppingToken);
+                        return;
+                    }
 
-                    await ProcessMessageInternal(jsonWrapper, listenerInfo, stoppingToken);
+                    // Cria um objeto wrapper para simular o payload
+                    var rawWrapper = new JsonPayloadWrapper { JsonData = payloadString };
+
+                    await ProcessMessageInternal(rawWrapper, listenerInfo, stoppingToken);
                     await tx.CommitAsync(stoppingToken);
                 }
                 else
