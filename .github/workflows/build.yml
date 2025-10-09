@@ -1,11 +1,9 @@
 name: Build and Publish to NuGet
 
 on:
-  release:
-    types: [published]
-  pull_request:
-    branches: [main, develop]
   push:
+    branches: [main, develop]
+  pull_request:
     branches: [main, develop]
 
 env:
@@ -40,13 +38,13 @@ jobs:
 
   publish-nuget:
     runs-on: ubuntu-latest
-    name: Publish to NuGet
+    name: Create Release and Publish to NuGet
     needs: build-and-test
-    if: github.event_name == 'release' && github.event.action == 'published' && github.ref_type == 'tag'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     
     permissions:
       id-token: write  # enable GitHub OIDC token issuance for this job
-      contents: read
+      contents: write  # needed to create releases
     
     steps:
     - name: Checkout code
@@ -59,20 +57,31 @@ jobs:
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
-    - name: Extract version from tag
-      id: extract_version
+    - name: Get version from project file
+      id: get_version
       run: |
-        # Remove 'v' prefix if present and extract version
-        VERSION=${GITHUB_REF#refs/tags/}
-        VERSION=${VERSION#v}
+        VERSION=$(grep -oP '<Version>\K[^<]*' ${{ env.PROJECT_PATH }})
         echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
-        echo "Extracted version: $VERSION"
+        echo "Project version: $VERSION"
 
-    - name: Update project version
+    - name: Check if tag exists
+      id: check_tag
       run: |
-        sed -i "s/<Version>.*<\/Version>/<Version>${{ steps.extract_version.outputs.VERSION }}<\/Version>/" ${{ env.PROJECT_PATH }}
-        echo "Updated version in project file"
-        cat ${{ env.PROJECT_PATH }}
+        if git rev-parse "v${{ steps.get_version.outputs.VERSION }}" >/dev/null 2>&1; then
+          echo "TAG_EXISTS=true" >> $GITHUB_OUTPUT
+          echo "Tag v${{ steps.get_version.outputs.VERSION }} already exists"
+        else
+          echo "TAG_EXISTS=false" >> $GITHUB_OUTPUT
+          echo "Tag v${{ steps.get_version.outputs.VERSION }} does not exist"
+        fi
+
+    - name: Create tag and release
+      if: steps.check_tag.outputs.TAG_EXISTS == 'false'
+      run: |
+        git config --local user.email "action@github.com"
+        git config --local user.name "GitHub Action"
+        git tag "v${{ steps.get_version.outputs.VERSION }}"
+        git push origin "v${{ steps.get_version.outputs.VERSION }}"
 
     - name: Restore dependencies
       run: dotnet restore
@@ -95,9 +104,12 @@ jobs:
     - name: NuGet push
       run: dotnet nuget push ./packages/*.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
 
-    - name: Create GitHub Release Assets
+    - name: Create GitHub Release
+      if: steps.check_tag.outputs.TAG_EXISTS == 'false'
       uses: softprops/action-gh-release@v2
-      if: github.event_name == 'release'
       with:
+        tag_name: "v${{ steps.get_version.outputs.VERSION }}"
+        name: "v${{ steps.get_version.outputs.VERSION }}"
         files: ./packages/*.nupkg
+        generate_release_notes: true
         token: ${{ secrets.GITHUB_TOKEN }}
