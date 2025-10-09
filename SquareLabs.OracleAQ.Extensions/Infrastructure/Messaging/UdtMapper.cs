@@ -5,18 +5,18 @@ using System.Reflection;
 namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
 {
     /// <summary>
-    /// Implementation of the IUdtMapper interface for mapping Oracle UDT payloads to C# objects.
-    /// Provides a method to map a UDT payload to a specified class type.
+    /// Implementação da interface IUdtMapper para mapeamento de payloads Oracle UDT para objetos C#.
+    /// Fornece um método para mapear um payload UDT para um tipo de classe especificado.
     /// </summary>
     internal class UdtMapper : IUdtMapper
     {
         /// <summary>
-        /// Maps the given UDT payload to an instance of type T.
-        /// This method uses reflection to match properties from the UDT payload to the properties of the destination type.
+        /// Mapeia o payload UDT fornecido para uma instância do tipo T.
+        /// Este método usa reflexão para corresponder propriedades do payload UDT às propriedades do tipo de destino.
         /// </summary>
-        /// <typeparam name="T">The type of the destination object.</typeparam>
-        /// <param name="udtPayload">The UDT payload to map.</param>
-        /// <returns>An instance of type T populated with the mapped values.</returns>
+        /// <typeparam name="T">O tipo do objeto de destino.</typeparam>
+        /// <param name="udtPayload">O payload UDT a ser mapeado.</param>
+        /// <returns>Uma instância do tipo T populada com os valores mapeados.</returns>
         public T Map<T>(object udtPayload) where T : class, new()
         {
             var result = new T();
@@ -40,6 +40,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             return result;
         }
 
+        /// <summary>
+        /// Mapeia o valor de uma propriedade com base no tipo de destino.
+        /// </summary>
+        /// <typeparam name="T">O tipo do objeto de destino.</typeparam>
+        /// <param name="property">A propriedade de destino.</param>
+        /// <param name="result">O objeto de destino.</param>
+        /// <param name="udtPropertyValue">O valor da propriedade UDT.</param>
         private static void MapPropertyValue<T>(PropertyInfo property, T result, object udtPropertyValue) where T : class
         {
             var type = property.PropertyType;
@@ -74,6 +81,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             }
         }
 
+        /// <summary>
+        /// Mapeia valores de data e hora do Oracle para tipos DateTime do .NET.
+        /// </summary>
+        /// <typeparam name="T">O tipo do objeto de destino.</typeparam>
+        /// <param name="property">A propriedade de destino.</param>
+        /// <param name="result">O objeto de destino.</param>
+        /// <param name="udtPropertyValue">O valor da propriedade UDT Oracle.</param>
         private static void MapDateTime<T>(PropertyInfo property, T result, object udtPropertyValue) where T : class
         {
             switch (udtPropertyValue)
@@ -90,6 +104,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             }
         }
 
+        /// <summary>
+        /// Mapeia valores decimais do Oracle para tipos decimal do .NET.
+        /// </summary>
+        /// <typeparam name="T">O tipo do objeto de destino.</typeparam>
+        /// <param name="property">A propriedade de destino.</param>
+        /// <param name="result">O objeto de destino.</param>
+        /// <param name="udtPropertyValue">O valor da propriedade UDT Oracle.</param>
         private static void MapDecimal<T>(PropertyInfo property, T result, object udtPropertyValue) where T : class
         {
             if (udtPropertyValue is OracleDecimal oracleDecimal)
@@ -98,6 +119,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             }
         }
 
+        /// <summary>
+        /// Mapeia valores numéricos do Oracle para tipos int do .NET.
+        /// </summary>
+        /// <typeparam name="T">O tipo do objeto de destino.</typeparam>
+        /// <param name="property">A propriedade de destino.</param>
+        /// <param name="result">O objeto de destino.</param>
+        /// <param name="udtPropertyValue">O valor da propriedade UDT Oracle.</param>
         private static void MapInt<T>(PropertyInfo property, T result, object udtPropertyValue) where T : class
         {
             if (udtPropertyValue is OracleDecimal oracleDecimal)
@@ -106,6 +134,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             }
         }
 
+        /// <summary>
+        /// Mapeia valores numéricos do Oracle para tipos long do .NET.
+        /// </summary>
+        /// <typeparam name="T">O tipo do objeto de destino.</typeparam>
+        /// <param name="property">A propriedade de destino.</param>
+        /// <param name="result">O objeto de destino.</param>
+        /// <param name="udtPropertyValue">O valor da propriedade UDT Oracle.</param>
         private static void MapLong<T>(PropertyInfo property, T result, object udtPropertyValue) where T : class
         {
             if (udtPropertyValue is OracleDecimal oracleDecimal)
@@ -114,6 +149,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             }
         }
 
+        /// <summary>
+        /// Mapeia valores numéricos do Oracle para tipos float do .NET.
+        /// </summary>
+        /// <typeparam name="T">O tipo do objeto de destino.</typeparam>
+        /// <param name="property">A propriedade de destino.</param>
+        /// <param name="result">O objeto de destino.</param>
+        /// <param name="udtPropertyValue">O valor da propriedade UDT Oracle.</param>
         private static void MapFloat<T>(PropertyInfo property, T result, object udtPropertyValue) where T : class
         {
             if (udtPropertyValue is OracleDecimal oracleDecimal)
@@ -122,6 +164,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             }
         }
 
+        /// <summary>
+        /// Mapeia valores numéricos do Oracle para tipos double do .NET.
+        /// </summary>
+        /// <typeparam name="T">O tipo do objeto de destino.</typeparam>
+        /// <param name="property">A propriedade de destino.</param>
+        /// <param name="result">O objeto de destino.</param>
+        /// <param name="udtPropertyValue">O valor da propriedade UDT Oracle.</param>
         private static void MapDouble<T>(PropertyInfo property, T result, object udtPropertyValue) where T : class
         {
             if (udtPropertyValue is OracleDecimal oracleDecimal)
@@ -130,6 +179,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             }
         }
 
+        /// <summary>
+        /// Mapeia valores de texto do Oracle para tipos string do .NET.
+        /// </summary>
+        /// <typeparam name="T">O tipo do objeto de destino.</typeparam>
+        /// <param name="property">A propriedade de destino.</param>
+        /// <param name="result">O objeto de destino.</param>
+        /// <param name="udtPropertyValue">O valor da propriedade UDT Oracle.</param>
         private static void MapString<T>(PropertyInfo property, T result, object udtPropertyValue) where T : class
         {
             if (udtPropertyValue is OracleString oracleString)

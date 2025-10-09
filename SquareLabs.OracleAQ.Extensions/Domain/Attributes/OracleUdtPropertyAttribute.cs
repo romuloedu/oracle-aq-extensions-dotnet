@@ -1,15 +1,15 @@
 namespace SquareLabs.OracleAQ.Extensions.Domain.Attributes
 {
     /// <summary>
-    /// Initializes a new instance of the <see cref="OracleUdtPropertyAttribute"/> class.
+    /// Inicializa uma nova instância da classe <see cref="OracleUdtPropertyAttribute"/>.
     /// </summary>
-    /// <param name="fieldName">The name of the UDT property.</param>
+    /// <param name="fieldName">O nome da propriedade UDT.</param>
     [AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
     public sealed class OracleUdtPropertyAttribute(string fieldName) : Attribute
     {
         /// <summary>
-        /// Gets or sets the name of the UDT property.
-        /// This property is used to map the UDT property to a specific field in the Oracle database.
+        /// Obtém ou define o nome da propriedade UDT.
+        /// Esta propriedade é usada para mapear a propriedade UDT para um campo específico no banco de dados Oracle.
         /// </summary>
         public string FieldName { get; } = fieldName;
     }

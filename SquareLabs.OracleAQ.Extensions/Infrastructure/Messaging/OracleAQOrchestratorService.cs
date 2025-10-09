@@ -10,12 +10,15 @@ using SquareLabs.OracleAQ.Extensions.Domain.Interfaces;
 namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
 {
     /// <summary>
-    /// Orchestrator service for managing Oracle AQ messaging operations.
+    /// Serviço orquestrador para gerenciar operações de mensageria Oracle AQ.
     /// </summary>
     /// <remarks>
-    /// Initializes a new instance of the <see cref="OracleAQOrchestratorService"/> class.
+    /// Inicializa uma nova instância da classe <see cref="OracleAQOrchestratorService"/>.
     /// </remarks>
-    /// <param name="orchestrator">The Oracle AQ orchestrator instance.</param>
+    /// <param name="serviceProvider">O provedor de serviços.</param>
+    /// <param name="logger">O logger para este serviço.</param>
+    /// <param name="configuration">A configuração da aplicação.</param>
+    /// <param name="listenerOptions">As opções de configuração do listener.</param>
     internal class OracleAQOrchestratorService(IServiceProvider serviceProvider,
     ILogger<OracleAQOrchestratorService> logger,
     IConfiguration configuration,
@@ -28,10 +31,10 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         private readonly List<ListenerInfo> _listeners = [];
 
         /// <summary>
-        /// Executes the background service.
+        /// Executa o serviço em segundo plano.
         /// </summary>
-        /// <param name="stoppingToken">A token to monitor for cancellation requests.</param>
-        /// <returns>A task that represents the background service operation.</returns>
+        /// <param name="stoppingToken">Um token para monitorar solicitações de cancelamento.</param>
+        /// <returns>Uma tarefa que representa a operação do serviço em segundo plano.</returns>
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             _logger.LogInformation("Orquestrador Oracle AQ iniciando.");
@@ -63,12 +66,12 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         }
 
         /// <summary>
-        /// Runs the listener loop for a specific listener.
-        /// Continuously listens for messages and processes them until cancellation is requested.
+        /// Executa o loop do listener para um listener específico.
+        /// Escuta continuamente por mensagens e as processa até que o cancelamento seja solicitado.
         /// </summary>
-        /// <param name="info">The listener information.</param>
-        /// <param name="stoppingToken">A token to monitor for cancellation requests.</param>
-        /// <returns>A task that represents the listener loop operation.</returns>
+        /// <param name="listenerInfo">As informações do listener.</param>
+        /// <param name="stoppingToken">Um token para monitorar solicitações de cancelamento.</param>
+        /// <returns>Uma tarefa que representa a operação do loop do listener.</returns>
         private async Task RunListenerLoopAsync(ListenerInfo listenerInfo, CancellationToken stoppingToken)
         {
             _logger.LogInformation("Iniciando loop para o listener '{ListenerName}' na fila '{QueueName}'.",
@@ -86,7 +89,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 try
                 {
                     string connectionString = _configuration.GetConnectionString(_listenerOptions.ConnectionStringName)
-                    ?? throw new InvalidOperationException($"A string de conexão '{_listenerOptions.ConnectionStringName}' não foi encontrada no appsettings.json.");
+                    ?? throw new InvalidOperationException($"A string de conexão '{_listenerOptions.ConnectionStringName}' não foi encontrada na configuração.");
 
                     using var connection = new OracleConnection(connectionString);
                     await connection.OpenAsync(stoppingToken);
@@ -137,7 +140,14 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             }
         }
 
-        private object MapPayload(IUdtMapper mapper, object payload, Type messageType)
+        /// <summary>
+        /// Mapeia um payload para o tipo de mensagem especificado usando o mapeador fornecido.
+        /// </summary>
+        /// <param name="mapper">O mapeador UDT a ser usado.</param>
+        /// <param name="payload">O payload a ser mapeado.</param>
+        /// <param name="messageType">O tipo de destino para o mapeamento.</param>
+        /// <returns>O objeto mapeado do tipo especificado.</returns>
+        private static object MapPayload(IUdtMapper mapper, object payload, Type messageType)
         {
             // Encontra o método "Map" na interface IUdtMapper
             var mapMethodInfo = typeof(IUdtMapper).GetMethod(nameof(IUdtMapper.Map))!;
@@ -151,15 +161,15 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
     }
 
     /// <summary>
-    /// Holds information about a listener, including its type, associated queue name, and message type.
+    /// Contém informações sobre um listener, incluindo seu tipo, nome da fila associada e tipo de mensagem.
     /// </summary>
-    /// <param name="ListenerType">The type of the listener.</param>
-    /// <param name="QueueName">The name of the associated queue.</param>
-    /// <param name="MessageType">The type of the message being processed.</param>
+    /// <param name="ListenerType">O tipo do listener.</param>
+    /// <param name="QueueName">O nome da fila associada.</param>
+    /// <param name="MessageType">O tipo da mensagem sendo processada.</param>
     internal sealed record ListenerInfo(Type ListenerType, string QueueName, Type MessageType);
 
     /// <summary>
-    /// Marker interface for Oracle AQ listener services.
+    /// Interface marcadora para serviços de listener Oracle AQ.
     /// </summary>
     public interface IOracleAQListenerMarker { }
 }

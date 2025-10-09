@@ -8,13 +8,18 @@ using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging;
 namespace SquareLabs.OracleAQ.Extensions.Infrastructure
 {
     /// <summary>
-    /// Options for configuring Oracle AQ listeners.
+    /// Opções para configuração de listeners Oracle AQ.
     /// </summary>
     public class OracleAQListenerOptions
     {
+        /// <summary>
+        /// Nome da string de conexão a ser utilizada. Padrão: "DefaultConnection".
+        /// </summary>
         public string ConnectionStringName { get; set; } = "DefaultConnection";
 
-        // Um dicionário para guardar os mapeamentos: "NOME_DO_TIPO_ORACLE" -> Tipo da Classe Factory
+        /// <summary>
+        /// Um dicionário para guardar os mapeamentos: "NOME_DO_TIPO_ORACLE" -> Tipo da Classe Factory
+        /// </summary>
         public Dictionary<string, string> QueueToUdtMap { get; } = [];
 
         /// <summary>
@@ -29,8 +34,18 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure
         }
     }
 
+    /// <summary>
+    /// Métodos de extensão para injeção de dependência relacionados ao Oracle AQ.
+    /// </summary>
     public static class DependencyInjection
     {
+        /// <summary>
+        /// Adiciona serviços Oracle AQ listeners ao contêiner de injeção de dependência.
+        /// </summary>
+        /// <param name="services">A coleção de serviços.</param>
+        /// <param name="configureOptions">Ação para configurar as opções do Oracle AQ listener.</param>
+        /// <param name="assemblyToScan">Assembly a ser escaneado em busca de listeners. Se nulo, usa o assembly de entrada.</param>
+        /// <returns>A coleção de serviços para encadeamento.</returns>
         public static IServiceCollection AddOracleAQListeners(this IServiceCollection services,
         Action<OracleAQListenerOptions> configureOptions,
         Assembly? assemblyToScan = null)
@@ -38,7 +53,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure
             assemblyToScan ??= Assembly.GetEntryAssembly();
 
             if (assemblyToScan == null)
-                throw new InvalidOperationException("Could not determine the assembly to scan for Oracle AQ listeners.");
+                throw new InvalidOperationException("Não foi possível determinar o assembly para escanear em busca de listeners Oracle AQ.");
 
             services.Configure(configureOptions);
             services.AddSingleton(resolver => resolver.GetRequiredService<IOptions<OracleAQListenerOptions>>().Value);
