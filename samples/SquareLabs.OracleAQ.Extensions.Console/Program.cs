@@ -20,7 +20,7 @@ builder.ConfigureServices((hostContext, services) =>
         options.ConnectionStringName = "OracleDb";
 
         // 2. Registra o mapeamento de UDT que esta aplicação precisa
-        options.RegisterQueueUdt("FILA_CHAMADA_SENHA", "TIPO_MENSAGEM_SENHA");
+        options.RegisterQueueUdt("FILA_EVENTOS_TRIAGEM", "TIPO_MENSAGEM_TRIAGEM");
 
     }, Assembly.GetExecutingAssembly()); // Escaneia o assembly atual em busca de listeners
 });

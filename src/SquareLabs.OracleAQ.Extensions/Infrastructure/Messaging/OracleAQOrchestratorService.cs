@@ -142,8 +142,9 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                         }
                     }
                 }
-                catch (Exception)
+                catch (Exception exc)
                 {
+                    _logger.LogError("Ocorreram erros ao processar os eventos da fila: {ErrorMessage}", exc.Message);
                     await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
                 }
             }
