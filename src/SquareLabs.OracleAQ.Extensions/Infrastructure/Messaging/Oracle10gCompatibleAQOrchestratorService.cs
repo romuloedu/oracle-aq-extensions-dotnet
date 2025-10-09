@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -257,7 +258,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
 
                 _oracle10gLogger.LogDebug("Mapper Type: {MapperType}", mapper.GetType().FullName);
 
-                object messageObject = MapPayload(mapper, payload, listenerInfo.MessageType);
+                object messageObject = TryMultipleMappingApproaches(mapper, payload, listenerInfo.MessageType);
 
                 _oracle10gLogger.LogDebug("Message Object Type: {MessageObjectType}", messageObject?.GetType()?.FullName ?? "NULL");
                 _oracle10gLogger.LogDebug("Message Object ToString: {MessageObjectString}", messageObject?.ToString() ?? "NULL");
@@ -294,6 +295,268 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 _oracle10gLogger.LogError(ex, "Erro durante processamento interno da mensagem Oracle 10g");
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Tenta múltiplas abordagens de mapeamento específicas para Oracle 10g.
+        /// </summary>
+        /// <param name="mapper">Mapper padrão.</param>
+        /// <param name="payload">Payload Oracle.</param>
+        /// <param name="messageType">Tipo de destino.</param>
+        /// <returns>Objeto mapeado.</returns>
+        private object TryMultipleMappingApproaches(IUdtMapper mapper, object payload, Type messageType)
+        {
+            _oracle10gLogger.LogDebug("Tentando múltiplas abordagens de mapeamento para Oracle 10g...");
+
+            // Abordagem 1: Mapeamento padrão
+            try
+            {
+                var defaultResult = MapPayload(mapper, payload, messageType);
+                if (HasValidData(defaultResult))
+                {
+                    _oracle10gLogger.LogDebug("Mapeamento padrão bem-sucedido");
+                    return defaultResult;
+                }
+                _oracle10gLogger.LogDebug("Mapeamento padrão resultou em objeto com valores nulos");
+            }
+            catch (Exception ex)
+            {
+                _oracle10gLogger.LogDebug(ex, "Mapeamento padrão falhou");
+            }
+
+            // Abordagem 2: Verificar se o payload contém JSON
+            try
+            {
+                var jsonResult = TryJsonMapping(payload, messageType);
+                if (jsonResult != null && HasValidData(jsonResult))
+                {
+                    _oracle10gLogger.LogDebug("Mapeamento JSON bem-sucedido");
+                    return jsonResult;
+                }
+                _oracle10gLogger.LogDebug("Mapeamento JSON não aplicável ou sem dados válidos");
+            }
+            catch (Exception ex)
+            {
+                _oracle10gLogger.LogDebug(ex, "Mapeamento JSON falhou");
+            }
+
+            // Abordagem 3: Mapeamento manual via reflection com diferentes convenções de nomenclatura
+            try
+            {
+                var manualResult = TryManualMapping(payload, messageType);
+                if (manualResult != null && HasValidData(manualResult))
+                {
+                    _oracle10gLogger.LogDebug("Mapeamento manual bem-sucedido");
+                    return manualResult;
+                }
+                _oracle10gLogger.LogDebug("Mapeamento manual não retornou dados válidos");
+            }
+            catch (Exception ex)
+            {
+                _oracle10gLogger.LogDebug(ex, "Mapeamento manual falhou");
+            }
+
+            // Se nenhuma abordagem funcionou, retorna o resultado do mapeamento padrão
+            _oracle10gLogger.LogWarning("Todas as abordagens de mapeamento falharam, usando resultado padrão");
+            return MapPayload(mapper, payload, messageType);
+        }
+
+        /// <summary>
+        /// Tenta mapear o payload como JSON (para casos onde o Oracle 10g pode estar retornando JSON como string).
+        /// </summary>
+        /// <param name="payload">Payload Oracle.</param>
+        /// <param name="messageType">Tipo de destino.</param>
+        /// <returns>Objeto mapeado via JSON ou null.</returns>
+        private object? TryJsonMapping(object payload, Type messageType)
+        {
+            // Verifica se o payload tem uma propriedade que pode conter JSON
+            var payloadType = payload.GetType();
+            var properties = payloadType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+
+            foreach (var prop in properties)
+            {
+                var value = prop.GetValue(payload);
+                if (value is string jsonString && !string.IsNullOrWhiteSpace(jsonString))
+                {
+                    // Tenta fazer parse do JSON
+                    if (jsonString.TrimStart().StartsWith("{") && jsonString.TrimEnd().EndsWith("}"))
+                    {
+                        try
+                        {
+                            _oracle10gLogger.LogDebug("Tentando deserializar JSON: {JsonString}", jsonString);
+
+                            var options = new JsonSerializerOptions
+                            {
+                                PropertyNameCaseInsensitive = true,
+                                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+                            };
+
+                            var result = JsonSerializer.Deserialize(jsonString, messageType, options);
+                            if (result != null)
+                            {
+                                _oracle10gLogger.LogDebug("JSON deserializado com sucesso via JsonSerializer");
+                                return result;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _oracle10gLogger.LogDebug(ex, "Falha na deserialização JSON");
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Mapeamento manual usando reflection com diferentes convenções de nomenclatura.
+        /// </summary>
+        /// <param name="payload">Payload Oracle.</param>
+        /// <param name="messageType">Tipo de destino.</param>
+        /// <returns>Objeto mapeado manualmente ou null.</returns>
+        private object? TryManualMapping(object payload, Type messageType)
+        {
+            var result = Activator.CreateInstance(messageType);
+            if (result == null) return null;
+
+            var sourceType = payload.GetType();
+            var sourceProperties = sourceType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            var targetProperties = messageType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.CanWrite)
+                .ToList();
+
+            _oracle10gLogger.LogDebug("Mapeamento manual: {SourceProps} propriedades origem → {TargetProps} propriedades destino",
+                sourceProperties.Length, targetProperties.Count);
+
+            foreach (var targetProp in targetProperties)
+            {
+                object? value = null;
+
+                // Tentativa 1: Nome exato
+                var sourceProp = sourceProperties.FirstOrDefault(p =>
+                    string.Equals(p.Name, targetProp.Name, StringComparison.OrdinalIgnoreCase));
+
+                if (sourceProp != null)
+                {
+                    value = sourceProp.GetValue(payload);
+                    _oracle10gLogger.LogDebug("Mapeamento direto: {SourceProp} → {TargetProp} = {Value}",
+                        sourceProp.Name, targetProp.Name, value?.ToString() ?? "NULL");
+                }
+                else
+                {
+                    // Tentativa 2: Conversões de nomenclatura comuns
+                    var possibleNames = GeneratePossiblePropertyNames(targetProp.Name);
+
+                    foreach (var possibleName in possibleNames)
+                    {
+                        sourceProp = sourceProperties.FirstOrDefault(p =>
+                            string.Equals(p.Name, possibleName, StringComparison.OrdinalIgnoreCase));
+
+                        if (sourceProp != null)
+                        {
+                            value = sourceProp.GetValue(payload);
+                            _oracle10gLogger.LogDebug("Mapeamento por convenção: {SourceProp} → {TargetProp} = {Value}",
+                                sourceProp.Name, targetProp.Name, value?.ToString() ?? "NULL");
+                            break;
+                        }
+                    }
+                }
+
+                if (value != null)
+                {
+                    try
+                    {
+                        // Conversão de tipo se necessário
+                        var convertedValue = ConvertValueIfNeeded(value, targetProp.PropertyType);
+                        targetProp.SetValue(result, convertedValue);
+                    }
+                    catch (Exception ex)
+                    {
+                        _oracle10gLogger.LogWarning(ex, "Erro ao converter valor {Value} para propriedade {Property}",
+                            value, targetProp.Name);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Gera possíveis nomes de propriedades considerando diferentes convenções.
+        /// </summary>
+        /// <param name="targetPropertyName">Nome da propriedade destino.</param>
+        /// <returns>Lista de possíveis nomes.</returns>
+        private static List<string> GeneratePossiblePropertyNames(string targetPropertyName)
+        {
+            var names = new List<string>();
+
+            // camelCase
+            if (char.IsUpper(targetPropertyName[0]))
+            {
+                names.Add(char.ToLower(targetPropertyName[0]) + targetPropertyName[1..]);
+            }
+
+            // SNAKE_CASE
+            var snakeCase = string.Concat(targetPropertyName.Select((x, i) =>
+                i > 0 && char.IsUpper(x) ? "_" + x : x.ToString())).ToUpper();
+            names.Add(snakeCase);
+
+            // Original
+            names.Add(targetPropertyName);
+
+            return names;
+        }
+
+        /// <summary>
+        /// Converte um valor para o tipo de destino se necessário.
+        /// </summary>
+        /// <param name="value">Valor origem.</param>
+        /// <param name="targetType">Tipo destino.</param>
+        /// <returns>Valor convertido.</returns>
+        private static object? ConvertValueIfNeeded(object value, Type targetType)
+        {
+            if (value == null) return null;
+
+            var sourceType = value.GetType();
+            if (sourceType == targetType) return value;
+
+            // Handle nullable types
+            var underlyingType = Nullable.GetUnderlyingType(targetType) ?? targetType;
+
+            if (underlyingType == typeof(DateTime) && value is string dateString)
+            {
+                if (DateTime.TryParse(dateString, out var dateValue))
+                    return dateValue;
+            }
+
+            if (underlyingType == typeof(decimal) && value is string decimalString)
+            {
+                if (decimal.TryParse(decimalString, out var decimalValue))
+                    return decimalValue;
+            }
+
+            try
+            {
+                return Convert.ChangeType(value, underlyingType);
+            }
+            catch
+            {
+                return value;
+            }
+        }
+
+        /// <summary>
+        /// Verifica se o objeto tem dados válidos (não são todos nulos).
+        /// </summary>
+        /// <param name="obj">Objeto a verificar.</param>
+        /// <returns>True se tem dados válidos.</returns>
+        private static bool HasValidData(object obj)
+        {
+            if (obj == null) return false;
+
+            var properties = obj.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            return properties.Any(prop => prop.GetValue(obj) != null);
         }
     }
 }
