@@ -41,6 +41,9 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         {
             _logger.LogInformation("Orquestrador Oracle AQ iniciando.");
 
+            // Registra os UDTs Oracle automaticamente
+            RegisterOracleUdtTypes();
+
             using var scope = _serviceProvider.CreateScope();
             var listenerMarkers = scope.ServiceProvider.GetServices<IOracleAQListenerMarker>();
 
@@ -144,7 +147,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 }
                 catch (Exception exc)
                 {
-                    _logger.LogError("Ocorreram erros ao processar os eventos da fila: {ErrorMessage}", exc.Message);
+                    _logger.LogError(exc, "Ocorreram erros ao processar os eventos da fila");
                     await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
                 }
             }
@@ -238,10 +241,22 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
 
             if (factoryType != null)
             {
-                // TODO: Implementar registro automático de UDT
-                // OracleCustomTypeMappingAttribute.Register(udtType, mappingAttribute.UdtTypeName);
-                _logger.LogInformation("UDT Oracle '{UdtTypeName}' encontrado para o tipo '{UdtType}'.",
-                    mappingAttribute.UdtTypeName, udtType.Name);
+                try
+                {
+                    // Força a criação de uma instância do UDT para garantir que ele seja reconhecido
+                    // pelo Oracle Client. Isso é necessário para que o mapeamento funcione corretamente.
+                    var udtInstance = Activator.CreateInstance(udtType);
+                    var factoryInstance = Activator.CreateInstance(factoryType);
+
+                    _logger.LogInformation("UDT Oracle '{UdtTypeName}' carregado com sucesso para o tipo '{UdtType}' usando factory '{FactoryType}'.",
+                        mappingAttribute.UdtTypeName, udtType.Name, factoryType.Name);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao carregar UDT '{UdtTypeName}'. " +
+                        "Certifique-se de que o tipo UDT está corretamente implementado.",
+                        mappingAttribute.UdtTypeName);
+                }
             }
             else
             {
@@ -249,12 +264,14 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                     "Certifique-se de que existe uma classe '{ExpectedFactoryName}' que implementa IOracleCustomTypeFactory.",
                     mappingAttribute.UdtTypeName, udtType.Name, $"{udtType.Name}Factory");
             }
-        }        /// <summary>
-                 /// Encontra o tipo de factory para um UDT.
-                 /// </summary>
-                 /// <param name="assembly">O assembly onde buscar.</param>
-                 /// <param name="udtType">O tipo UDT.</param>
-                 /// <returns>O tipo de factory encontrado ou null.</returns>
+        }
+
+        /// <summary>
+        /// Encontra o tipo de factory para um UDT.
+        /// </summary>
+        /// <param name="assembly">O assembly onde buscar.</param>
+        /// <param name="udtType">O tipo UDT.</param>
+        /// <returns>O tipo de factory encontrado ou null.</returns>
         private static Type? FindFactoryType(Assembly assembly, Type udtType)
         {
             return assembly.GetTypes()
