@@ -151,6 +151,9 @@ builder.Services.AddOracleAQListeners(options =>
     
     // Configurar o mapeamento UDT
     options.RegisterQueueUdt("PEDIDOS_QUEUE", "PEDIDO_UDT");
+    
+    // NOVO: Para Oracle 10g, habilite o modo de compatibilidade
+    // options.UseOracle10gCompatibilityMode = true;
 });
 
 var app = builder.Build();
@@ -181,8 +184,35 @@ E no seu `appsettings.json`:
 - **Oracle 19c e superiores** (suporte oficial do driver Oracle)
 - **Oracle 12c+** (testado e funcional)
 - **Oracle 11g** (compatível, mas não oficialmente suportado pelo driver Oracle)
+- **Oracle 10g** (compatível com modo de compatibilidade habilitado - veja seção abaixo)
 
-**Nota:** Embora a biblioteca funcione com versões legadas como Oracle 11g, recomendamos usar Oracle 19c ou superior para melhor suporte e recursos de segurança.
+**Nota:** Embora a biblioteca funcione com versões legadas como Oracle 11g e 10g, recomendamos usar Oracle 19c ou superior para melhor suporte e recursos de segurança.
+
+## 🔧 Compatibilidade com Oracle 10g
+
+Se você estiver usando Oracle 10g e encontrar o erro:
+
+```
+ORA-06550: linha 1, coluna 13:
+PLS-00306: número incorreto de tipos de argumentos na chamada para 'GET_TYPE_SHAPE'
+```
+
+Habilite o modo de compatibilidade Oracle 10g:
+
+```csharp
+services.AddOracleAQListeners(options =>
+{
+    options.ConnectionStringName = "OracleConnection";
+    options.RegisterQueueUdt("SUA_FILA", "SEU_TIPO_UDT");
+    
+    // Habilita modo de compatibilidade com Oracle 10g
+    options.UseOracle10gCompatibilityMode = true;
+});
+```
+
+Este modo implementa estratégias de fallback específicas para contornar limitações do Oracle 10g com funções mais recentes do driver Oracle.
+
+📖 **[Guia Completo Oracle 10g](docs/Oracle10g-Compatibility.md)** | **[Exemplo Prático](docs/Oracle10g-Example.md)**
 
 ## 🤝 Como Contribuir
 

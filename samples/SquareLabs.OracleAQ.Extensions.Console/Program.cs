@@ -22,6 +22,10 @@ builder.ConfigureServices((hostContext, services) =>
         // 2. Registra o mapeamento de UDT que esta aplicação precisa
         options.RegisterQueueUdt("FILA_EVENTOS_TRIAGEM", "TIPO_MENSAGEM_TRIAGEM");
 
+        // 3. NOVO: Habilita modo de compatibilidade com Oracle 10g
+        // Descomente a linha abaixo se estiver usando Oracle 10g
+        options.UseOracle10gCompatibilityMode = true;
+
     }, Assembly.GetExecutingAssembly()); // Escaneia o assembly atual em busca de listeners
 });
 

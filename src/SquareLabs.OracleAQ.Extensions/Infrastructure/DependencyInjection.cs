@@ -1,5 +1,8 @@
 using System.Reflection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SquareLabs.OracleAQ.Extensions.Application.Interfaces;
 using SquareLabs.OracleAQ.Extensions.Domain.Interfaces;
@@ -21,6 +24,12 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure
         /// Um dicionário para guardar os mapeamentos: "NOME_DO_TIPO_ORACLE" -> Tipo da Classe Factory
         /// </summary>
         public Dictionary<string, string> QueueToUdtMap { get; } = [];
+
+        /// <summary>
+        /// Habilita modo de compatibilidade com Oracle 10g.
+        /// Quando verdadeiro, usa abordagens que contornam limitações de versões legadas do Oracle.
+        /// </summary>
+        public bool UseOracle10gCompatibilityMode { get; set; } = false;
 
         /// <summary>
         /// Registra um mapeamento entre o nome da fila e o nome do tipo UDT Oracle.
@@ -84,9 +93,29 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure
 
             if (listenerTypes.Any())
             {
-                services.AddHostedService<OracleAQOrchestratorService>();
+                services.AddSingleton<IHostedService>(serviceProvider =>
+                {
+                    var opts = serviceProvider.GetRequiredService<OracleAQListenerOptions>();
+                    if (opts.UseOracle10gCompatibilityMode)
+                    {
+                        return new Oracle10gCompatibleAQOrchestratorService(
+                            serviceProvider,
+                            serviceProvider.GetRequiredService<ILogger<Oracle10gCompatibleAQOrchestratorService>>(),
+                            serviceProvider.GetRequiredService<IConfiguration>(),
+                            opts
+                        );
+                    }
+                    else
+                    {
+                        return new OracleAQOrchestratorService(
+                            serviceProvider,
+                            serviceProvider.GetRequiredService<ILogger<OracleAQOrchestratorService>>(),
+                            serviceProvider.GetRequiredService<IConfiguration>(),
+                            opts
+                        );
+                    }
+                });
             }
-
             return services;
         }
     }
