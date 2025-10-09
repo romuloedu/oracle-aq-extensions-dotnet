@@ -168,6 +168,100 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             // Invoca o método, passando a instância do mapper e o payload como argumento
             return genericMapMethod.Invoke(mapper, new[] { payload })!;
         }
+
+        /// <summary>
+        /// Registra automaticamente os tipos UDT Oracle encontrados no assembly da aplicação.
+        /// </summary>
+        private void RegisterOracleUdtTypes()
+        {
+            try
+            {
+                var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+
+                foreach (var assembly in assemblies)
+                {
+                    RegisterUdtTypesFromAssembly(assembly);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erro ao registrar tipos UDT Oracle automaticamente.");
+            }
+        }
+
+        /// <summary>
+        /// Registra tipos UDT de um assembly específico.
+        /// </summary>
+        /// <param name="assembly">O assembly a ser processado.</param>
+        private void RegisterUdtTypesFromAssembly(Assembly assembly)
+        {
+            try
+            {
+                var udtTypes = GetUdtTypesFromAssembly(assembly);
+
+                foreach (var udtType in udtTypes)
+                {
+                    RegisterSingleUdtType(assembly, udtType);
+                }
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                _logger.LogDebug(ex, "Não foi possível carregar tipos do assembly '{AssemblyName}'", assembly.FullName);
+            }
+        }
+
+        /// <summary>
+        /// Obtém tipos UDT de um assembly.
+        /// </summary>
+        /// <param name="assembly">O assembly a ser processado.</param>
+        /// <returns>Lista de tipos UDT encontrados.</returns>
+        private static List<Type> GetUdtTypesFromAssembly(Assembly assembly)
+        {
+            return assembly.GetTypes()
+                .Where(t => t.IsClass && !t.IsAbstract &&
+                       typeof(IOracleCustomType).IsAssignableFrom(t) &&
+                       t.GetCustomAttribute<OracleCustomTypeMappingAttribute>() != null)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Registra um único tipo UDT.
+        /// </summary>
+        /// <param name="assembly">O assembly onde buscar a factory.</param>
+        /// <param name="udtType">O tipo UDT a ser registrado.</param>
+        private void RegisterSingleUdtType(Assembly assembly, Type udtType)
+        {
+            var mappingAttribute = udtType.GetCustomAttribute<OracleCustomTypeMappingAttribute>();
+            if (mappingAttribute == null) return;
+
+            var factoryType = FindFactoryType(assembly, udtType);
+
+            if (factoryType != null)
+            {
+                // TODO: Implementar registro automático de UDT
+                // OracleCustomTypeMappingAttribute.Register(udtType, mappingAttribute.UdtTypeName);
+                _logger.LogInformation("UDT Oracle '{UdtTypeName}' encontrado para o tipo '{UdtType}'.",
+                    mappingAttribute.UdtTypeName, udtType.Name);
+            }
+            else
+            {
+                _logger.LogWarning("Factory não encontrada para o UDT '{UdtTypeName}' (tipo: {UdtType}). " +
+                    "Certifique-se de que existe uma classe '{ExpectedFactoryName}' que implementa IOracleCustomTypeFactory.",
+                    mappingAttribute.UdtTypeName, udtType.Name, $"{udtType.Name}Factory");
+            }
+        }        /// <summary>
+                 /// Encontra o tipo de factory para um UDT.
+                 /// </summary>
+                 /// <param name="assembly">O assembly onde buscar.</param>
+                 /// <param name="udtType">O tipo UDT.</param>
+                 /// <returns>O tipo de factory encontrado ou null.</returns>
+        private static Type? FindFactoryType(Assembly assembly, Type udtType)
+        {
+            return assembly.GetTypes()
+                .FirstOrDefault(t => t.IsClass && !t.IsAbstract &&
+                               typeof(IOracleCustomTypeFactory).IsAssignableFrom(t) &&
+                               t.Name == $"{udtType.Name}Factory");
+        }
     }
 
     /// <summary>
