@@ -26,11 +26,11 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
     IConfiguration configuration,
     OracleAQListenerOptions listenerOptions) : BackgroundService
     {
-        private readonly IServiceProvider _serviceProvider = serviceProvider;
-        private readonly ILogger<OracleAQOrchestratorService> _logger = logger;
-        private readonly OracleAQListenerOptions _listenerOptions = listenerOptions;
-        private readonly IConfiguration _configuration = configuration;
-        private readonly List<ListenerInfo> _listeners = [];
+        protected readonly IServiceProvider ServiceProvider = serviceProvider;
+        protected readonly ILogger Logger = logger;
+        protected readonly OracleAQListenerOptions ListenerOptions = listenerOptions;
+        protected readonly IConfiguration Configuration = configuration;
+        protected readonly List<ListenerInfo> Listeners = [];
 
         /// <summary>
         /// Executa o serviço em segundo plano.
@@ -39,12 +39,12 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         /// <returns>Uma tarefa que representa a operação do serviço em segundo plano.</returns>
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            _logger.LogInformation("Orquestrador Oracle AQ iniciando.");
+            Logger.LogInformation("Orquestrador Oracle AQ iniciando.");
 
             // Registra os UDTs Oracle automaticamente
             RegisterOracleUdtTypes();
 
-            using var scope = _serviceProvider.CreateScope();
+            using var scope = ServiceProvider.CreateScope();
             var listenerMarkers = scope.ServiceProvider.GetServices<IOracleAQListenerMarker>();
 
             foreach (var marker in listenerMarkers)
@@ -54,7 +54,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 var listenerAttribute = listenerType.GetCustomAttribute<OracleAQListenerAttribute>();
                 if (listenerAttribute is null)
                 {
-                    _logger.LogWarning("A classe listener '{ListenerName}' não possui o atributo [OracleAQListener] e será ignorada.", listenerType.Name);
+                    Logger.LogWarning("A classe listener '{ListenerName}' não possui o atributo [OracleAQListener] e será ignorada.", listenerType.Name);
                     continue; // Pula para o próximo listener
                 }
 
@@ -63,17 +63,17 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 .First(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IOracleAQListener<>));
                 var messageType = interfaceType.GetGenericArguments()[0];
 
-                _listeners.Add(new ListenerInfo(listenerType, queueName, messageType));
-                _logger.LogInformation("Listener '{ListenerName}' descoberto para a fila '{QueueName}'.", listenerType.Name, queueName);
+                Listeners.Add(new ListenerInfo(listenerType, queueName, messageType));
+                Logger.LogInformation("Listener '{ListenerName}' descoberto para a fila '{QueueName}'.", listenerType.Name, queueName);
             }
 
-            if (!_listeners.Any())
+            if (!Listeners.Any())
             {
-                _logger.LogWarning("Nenhum listener que implementa IOracleAQListener<T> foi encontrado ou registrado.");
+                Logger.LogWarning("Nenhum listener que implementa IOracleAQListener<T> foi encontrado ou registrado.");
                 return;
             }
 
-            var tasks = _listeners.Select(info => Task.Run(() => RunListenerLoopAsync(info, stoppingToken), stoppingToken));
+            var tasks = Listeners.Select(info => Task.Run(() => RunListenerLoopAsync(info, stoppingToken), stoppingToken));
             await Task.WhenAll(tasks);
         }
 
@@ -84,14 +84,14 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         /// <param name="listenerInfo">As informações do listener.</param>
         /// <param name="stoppingToken">Um token para monitorar solicitações de cancelamento.</param>
         /// <returns>Uma tarefa que representa a operação do loop do listener.</returns>
-        private async Task RunListenerLoopAsync(ListenerInfo listenerInfo, CancellationToken stoppingToken)
+        protected virtual async Task RunListenerLoopAsync(ListenerInfo listenerInfo, CancellationToken stoppingToken)
         {
-            _logger.LogInformation("Iniciando loop para o listener '{ListenerName}' na fila '{QueueName}'.",
+            Logger.LogInformation("Iniciando loop para o listener '{ListenerName}' na fila '{QueueName}'.",
              listenerInfo.ListenerType.Name, listenerInfo.QueueName);
 
-            if (!_listenerOptions.QueueToUdtMap.TryGetValue(listenerInfo.QueueName.ToUpper(), out var udtTypeName))
+            if (!ListenerOptions.QueueToUdtMap.TryGetValue(listenerInfo.QueueName.ToUpper(), out var udtTypeName))
             {
-                _logger.LogError("Não foi encontrado um mapeamento de UDT para a fila '{QueueName}'. Registre-o usando options.RegisterQueueUdt().",
+                Logger.LogError("Não foi encontrado um mapeamento de UDT para a fila '{QueueName}'. Registre-o usando options.RegisterQueueUdt().",
                 listenerInfo.QueueName);
                 return;
             }
@@ -100,8 +100,8 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             {
                 try
                 {
-                    string connectionString = _configuration.GetConnectionString(_listenerOptions.ConnectionStringName)
-                    ?? throw new InvalidOperationException($"A string de conexão '{_listenerOptions.ConnectionStringName}' não foi encontrada na configuração.");
+                    string connectionString = Configuration.GetConnectionString(ListenerOptions.ConnectionStringName)
+                    ?? throw new InvalidOperationException($"A string de conexão '{ListenerOptions.ConnectionStringName}' não foi encontrada na configuração.");
 
                     using var connection = new OracleConnection(connectionString);
                     await connection.OpenAsync(stoppingToken);
@@ -114,8 +114,8 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                         NavigationMode = OracleAQNavigationMode.FirstMessage
                     };
 
-                    _logger.LogInformation("Conexão estabelecida para a fila '{QueueName}'. Aguardando mensagens...", listenerInfo.QueueName);
-                    _logger.LogDebug("Tipo UDT configurado: '{UdtTypeName}' para a fila '{QueueName}'", udtTypeName, listenerInfo.QueueName);
+                    Logger.LogInformation("Conexão estabelecida para a fila '{QueueName}'. Aguardando mensagens...", listenerInfo.QueueName);
+                    Logger.LogDebug("Tipo UDT configurado: '{UdtTypeName}' para a fila '{QueueName}'", udtTypeName, listenerInfo.QueueName);
 
                     while (!stoppingToken.IsCancellationRequested && connection.State == System.Data.ConnectionState.Open)
                     {
@@ -123,13 +123,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                         using var queue = new OracleAQQueue(listenerInfo.QueueName, connection,
                         OracleAQMessageType.Udt, udtTypeName);
 
-                        _logger.LogDebug("Tentando fazer dequeue da fila '{QueueName}' com tipo UDT '{UdtTypeName}'...",
+                        Logger.LogDebug("Tentando fazer dequeue da fila '{QueueName}' com tipo UDT '{UdtTypeName}'...",
                             listenerInfo.QueueName, udtTypeName);
 
                         var message = queue.Dequeue(dequeueOptions); if (message?.Payload is not null)
                         {
-                            _logger.LogDebug("Mensagem recebida da fila '{QueueName}'.", listenerInfo.QueueName);
-                            using var messageScope = _serviceProvider.CreateScope();
+                            Logger.LogDebug("Mensagem recebida da fila '{QueueName}'.", listenerInfo.QueueName);
+                            using var messageScope = ServiceProvider.CreateScope();
 
                             var listenerInstance = messageScope.ServiceProvider.GetRequiredService(listenerInfo.ListenerType);
                             var mapper = messageScope.ServiceProvider.GetRequiredService<IUdtMapper>();
@@ -150,7 +150,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                 }
                 catch (Exception exc)
                 {
-                    _logger.LogError(exc, "Ocorreram erros ao processar os eventos da fila");
+                    Logger.LogError(exc, "Ocorreram erros ao processar os eventos da fila");
                     await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
                 }
             }
@@ -163,7 +163,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         /// <param name="payload">O payload a ser mapeado.</param>
         /// <param name="messageType">O tipo de destino para o mapeamento.</param>
         /// <returns>O objeto mapeado do tipo especificado.</returns>
-        private static object MapPayload(IUdtMapper mapper, object payload, Type messageType)
+        protected static object MapPayload(IUdtMapper mapper, object payload, Type messageType)
         {
             // Encontra o método "Map" na interface IUdtMapper
             var mapMethodInfo = typeof(IUdtMapper).GetMethod(nameof(IUdtMapper.Map))!;
@@ -178,7 +178,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         /// <summary>
         /// Registra automaticamente os tipos UDT Oracle encontrados no assembly da aplicação.
         /// </summary>
-        private void RegisterOracleUdtTypes()
+        protected virtual void RegisterOracleUdtTypes()
         {
             try
             {
@@ -191,7 +191,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Erro ao registrar tipos UDT Oracle automaticamente.");
+                Logger.LogError(ex, "Erro ao registrar tipos UDT Oracle automaticamente.");
             }
         }
 
@@ -199,7 +199,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         /// Registra tipos UDT de um assembly específico.
         /// </summary>
         /// <param name="assembly">O assembly a ser processado.</param>
-        private void RegisterUdtTypesFromAssembly(Assembly assembly)
+        protected virtual void RegisterUdtTypesFromAssembly(Assembly assembly)
         {
             try
             {
@@ -212,7 +212,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
             }
             catch (ReflectionTypeLoadException ex)
             {
-                _logger.LogDebug(ex, "Não foi possível carregar tipos do assembly '{AssemblyName}'", assembly.FullName);
+                Logger.LogDebug(ex, "Não foi possível carregar tipos do assembly '{AssemblyName}'", assembly.FullName);
             }
         }
 
@@ -221,7 +221,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         /// </summary>
         /// <param name="assembly">O assembly a ser processado.</param>
         /// <returns>Lista de tipos UDT encontrados.</returns>
-        private static List<Type> GetUdtTypesFromAssembly(Assembly assembly)
+        protected static List<Type> GetUdtTypesFromAssembly(Assembly assembly)
         {
             return assembly.GetTypes()
                 .Where(t => t.IsClass && !t.IsAbstract &&
@@ -235,7 +235,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         /// </summary>
         /// <param name="assembly">O assembly onde buscar a factory.</param>
         /// <param name="udtType">O tipo UDT a ser registrado.</param>
-        private void RegisterSingleUdtType(Assembly assembly, Type udtType)
+        protected virtual void RegisterSingleUdtType(Assembly assembly, Type udtType)
         {
             var mappingAttribute = udtType.GetCustomAttribute<OracleCustomTypeMappingAttribute>();
             if (mappingAttribute == null) return;
@@ -251,19 +251,19 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                     _ = Activator.CreateInstance(udtType);
                     _ = Activator.CreateInstance(factoryType);
 
-                    _logger.LogInformation("UDT Oracle '{UdtTypeName}' carregado com sucesso para o tipo '{UdtType}' usando factory '{FactoryType}'.",
+                    Logger.LogInformation("UDT Oracle '{UdtTypeName}' carregado com sucesso para o tipo '{UdtType}' usando factory '{FactoryType}'.",
                         mappingAttribute.UdtTypeName, udtType.Name, factoryType.Name);
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "Falha ao carregar UDT '{UdtTypeName}'. " +
+                    Logger.LogWarning(ex, "Falha ao carregar UDT '{UdtTypeName}'. " +
                         "Certifique-se de que o tipo UDT está corretamente implementado.",
                         mappingAttribute.UdtTypeName);
                 }
             }
             else
             {
-                _logger.LogWarning("Factory não encontrada para o UDT '{UdtTypeName}' (tipo: {UdtType}). " +
+                Logger.LogWarning("Factory não encontrada para o UDT '{UdtTypeName}' (tipo: {UdtType}). " +
                     "Certifique-se de que existe uma classe '{ExpectedFactoryName}' que implementa IOracleCustomTypeFactory.",
                     mappingAttribute.UdtTypeName, udtType.Name, $"{udtType.Name}Factory");
             }
@@ -275,7 +275,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         /// <param name="assembly">O assembly onde buscar.</param>
         /// <param name="udtType">O tipo UDT.</param>
         /// <returns>O tipo de factory encontrado ou null.</returns>
-        private static Type? FindFactoryType(Assembly assembly, Type udtType)
+        protected static Type? FindFactoryType(Assembly assembly, Type udtType)
         {
             return assembly.GetTypes()
                 .FirstOrDefault(t => t.IsClass && !t.IsAbstract &&
