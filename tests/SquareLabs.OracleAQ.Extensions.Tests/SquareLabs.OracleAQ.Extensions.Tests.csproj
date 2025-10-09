@@ -28,7 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\SquareLabs.OracleAQ.Extensions\SquareLabs.OracleAQ.Extensions.csproj" />
+    <ProjectReference Include="..\..\src\SquareLabs.OracleAQ.Extensions\SquareLabs.OracleAQ.Extensions.csproj" />
   </ItemGroup>
 
 </Project>
