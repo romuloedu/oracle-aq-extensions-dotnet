@@ -13,6 +13,14 @@ using SquareLabs.OracleAQ.Extensions.Domain.Interfaces;
 namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
 {
     /// <summary>
+    /// Wrapper para dados JSON extraídos via abordagem raw do Oracle 10g.
+    /// </summary>
+    internal class JsonPayloadWrapper
+    {
+        public string? JsonData { get; set; }
+    }
+
+    /// <summary>
     /// Serviço orquestrador compatível com Oracle 10g que estende o orquestrador padrão
     /// com funcionalidades específicas para contornar limitações de versões legadas do Oracle.
     /// </summary>
@@ -101,17 +109,19 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
         {
             try
             {
-                _oracle10gLogger.LogDebug("Usando abordagem raw para Oracle 10g na fila '{QueueName}'", listenerInfo.QueueName);
+                _oracle10gLogger.LogDebug("Usando abordagem raw para Oracle 10g na fila '{QueueName}' (sem UDT)", listenerInfo.QueueName);
 
                 using var command = connection.CreateCommand();
                 var udtTypeName = ListenerOptions.QueueToUdtMap[listenerInfo.QueueName.ToUpper()];
 
+                // Abordagem para Oracle 10g: extrai dados como JSON string para evitar GET_TYPE_SHAPE
                 command.CommandText = $@"
                     DECLARE
                         dequeue_options    DBMS_AQ.DEQUEUE_OPTIONS_T;
                         message_properties DBMS_AQ.MESSAGE_PROPERTIES_T;
                         message_handle     RAW(16);
                         message            {udtTypeName};
+                        json_payload       CLOB;
                     BEGIN
                         dequeue_options.wait := 10;
                         dequeue_options.visibility := DBMS_AQ.ON_COMMIT;
@@ -124,16 +134,26 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
                             msgid              => message_handle
                         );
                         
-                        :payload := message;
+                        -- Constrói JSON manualmente para evitar dependências de UDT
+                        json_payload := '{{' ||
+                            '""cdTriagemAtendimento"":' || NVL(TO_CHAR(message.CD_TRIAGEM_ATENDIMENTO), 'null') || ',' ||
+                            '""senha"":' || CASE WHEN message.SENHA IS NOT NULL THEN '""' || message.SENHA || '""' ELSE 'null' END || ',' ||
+                            '""filaId"":' || NVL(TO_CHAR(message.FILA_ID), 'null') || ',' ||
+                            '""classificacaoNome"":' || CASE WHEN message.CLASSIFICACAO_NOME IS NOT NULL THEN '""' || message.CLASSIFICACAO_NOME || '""' ELSE 'null' END || ',' ||
+                            '""status"":' || CASE WHEN message.STATUS IS NOT NULL THEN '""' || message.STATUS || '""' ELSE 'null' END || ',' ||
+                            '""dataEvento"":' || CASE WHEN message.DATA_EVENTO IS NOT NULL THEN '""' || TO_CHAR(message.DATA_EVENTO, 'YYYY-MM-DD""T""HH24:MI:SS') || '""' ELSE 'null' END ||
+                        '}}';
+                        
+                        :json_payload := json_payload;
+                        
                     EXCEPTION
                         WHEN NO_DATA_FOUND THEN
-                            :payload := NULL;
+                            :json_payload := NULL;
                     END;";
 
-                var payloadParam = new OracleParameter("payload", OracleDbType.Object)
+                var payloadParam = new OracleParameter("json_payload", OracleDbType.Clob)
                 {
-                    Direction = System.Data.ParameterDirection.Output,
-                    UdtTypeName = udtTypeName
+                    Direction = System.Data.ParameterDirection.Output
                 };
                 command.Parameters.Add(payloadParam);
 
@@ -143,9 +163,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
 
                 if (payloadParam.Value != null && payloadParam.Value != DBNull.Value)
                 {
-                    _oracle10gLogger.LogDebug("Mensagem obtida via abordagem raw da fila '{QueueName}'", listenerInfo.QueueName);
+                    var jsonString = payloadParam.Value.ToString();
+                    _oracle10gLogger.LogDebug("JSON extraído via abordagem raw: {JsonString}", jsonString);
 
-                    await ProcessMessageInternal(payloadParam.Value, listenerInfo, stoppingToken);
+                    // Cria um objeto wrapper para simular o payload UDT
+                    var jsonWrapper = new JsonPayloadWrapper { JsonData = jsonString };
+
+                    await ProcessMessageInternal(jsonWrapper, listenerInfo, stoppingToken);
                     await tx.CommitAsync(stoppingToken);
                 }
                 else
@@ -303,48 +327,56 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
 
         /// <summary>
         /// Tenta mapear o payload como JSON (para casos onde o Oracle 10g pode estar retornando JSON como string).
-        /// Suporta JSON com e sem aspas nas chaves.
+        /// Suporta JSON com e sem aspas nas chaves, incluindo JsonPayloadWrapper.
         /// </summary>
         /// <param name="payload">Payload Oracle.</param>
         /// <param name="messageType">Tipo de destino.</param>
         /// <returns>Objeto mapeado via JSON ou null.</returns>
         private object? TryJsonMapping(object payload, Type messageType)
         {
-            var payloadType = payload.GetType();
-            var properties = payloadType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            string? jsonString = null;
 
-            foreach (var prop in properties)
+            // Caso 1: JsonPayloadWrapper (usado no Oracle 10g raw approach)
+            if (payload is JsonPayloadWrapper wrapper)
             {
-                var value = prop.GetValue(payload);
-                if (value is string jsonString && !string.IsNullOrWhiteSpace(jsonString))
+                jsonString = wrapper.JsonData;
+                _oracle10gLogger.LogDebug("Processando JsonPayloadWrapper com JSON: {JsonString}", jsonString);
+            }
+            else
+            {
+                // Caso 2: Busca por propriedades que podem conter JSON
+                var payloadType = payload.GetType();
+                var properties = payloadType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+
+                foreach (var prop in properties)
                 {
-                    var trimmedJson = jsonString.Trim();
-
-                    // Verifica se parece com JSON
-                    if (trimmedJson.StartsWith('{') && trimmedJson.EndsWith('}'))
+                    var value = prop.GetValue(payload);
+                    if (value is string possibleJson && !string.IsNullOrWhiteSpace(possibleJson))
                     {
-                        _oracle10gLogger.LogDebug("Detectado possível JSON na propriedade '{PropertyName}': {JsonString}",
-                            prop.Name, jsonString);
-
-                        // Tenta múltiplas configurações de deserialização
-                        var deserializedObject = TryDeserializeWithMultipleOptions(trimmedJson, messageType);
-                        if (deserializedObject != null)
+                        var trimmed = possibleJson.Trim();
+                        if (trimmed.StartsWith('{') && trimmed.EndsWith('}'))
                         {
-                            return deserializedObject;
+                            jsonString = trimmed;
+                            _oracle10gLogger.LogDebug("Detectado JSON na propriedade '{PropertyName}': {JsonString}",
+                                prop.Name, jsonString);
+                            break;
                         }
                     }
                 }
             }
 
-            return null;
-        }
+            if (!string.IsNullOrWhiteSpace(jsonString))
+            {
+                return TryDeserializeWithMultipleOptions(jsonString, messageType);
+            }
 
-        /// <summary>
-        /// Tenta deserializar JSON com múltiplas configurações para maximizar compatibilidade.
-        /// </summary>
-        /// <param name="jsonString">String JSON a deserializar.</param>
-        /// <param name="messageType">Tipo de destino.</param>
-        /// <returns>Objeto deserializado ou null.</returns>
+            return null;
+        }/// <summary>
+         /// Tenta deserializar JSON com múltiplas configurações para maximizar compatibilidade.
+         /// </summary>
+         /// <param name="jsonString">String JSON a deserializar.</param>
+         /// <param name="messageType">Tipo de destino.</param>
+         /// <returns>Objeto deserializado ou null.</returns>
         private object? TryDeserializeWithMultipleOptions(string jsonString, Type messageType)
         {
             // Configuração 1: Case insensitive com camelCase
