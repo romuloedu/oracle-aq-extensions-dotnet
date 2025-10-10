@@ -108,7 +108,7 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging
 
                     var dequeueOptions = new OracleAQDequeueOptions
                     {
-                        Wait = 10,
+                        Wait = -1,
                         Visibility = OracleAQVisibilityMode.OnCommit,
                         DequeueMode = OracleAQDequeueMode.Remove,
                         NavigationMode = OracleAQNavigationMode.FirstMessage
