@@ -3,11 +3,17 @@ using SquareLabs.OracleAQ.ObjectGenerator.Models;
 
 namespace SquareLabs.OracleAQ.ObjectGenerator.Forms;
 
+/// <summary>
+/// Janela principal: recebe um SELECT e gera os scripts de fila e trigger.
+/// </summary>
 public partial class MainForm : Form
 {
     private readonly SqlParser _sqlParser;
     private readonly OracleObjectGenerator _objectGenerator;
 
+    /// <summary>
+    /// Inicializa a janela com valores de exemplo.
+    /// </summary>
     public MainForm()
     {
         InitializeComponent();
@@ -15,20 +21,22 @@ public partial class MainForm : Form
         _objectGenerator = new OracleObjectGenerator();
 
         // Valores padrão
-        txtOwner.Text = "ROMULO_EDUARDO";
-        txtObjectName.Text = "TRIAGEM_ATENDIMENTO";
+        txtOwner.Text = "MEU_SCHEMA";
+        txtObjectName.Text = "PEDIDO";
 
         // Exemplo de SELECT
         txtSelect.Text = @"SELECT 
-    CD_TRIAGEM_ATENDIMENTO,
-    DS_SENHA,
-    CD_FILA_SENHA,
-    CD_COR_REFERENCIA,
-    CD_ATENDIMENTO,
-    DH_REMOVIDO
-FROM DBAMV.TRIAGEM_ATENDIMENTO";
+    CD_PEDIDO,
+    NM_CLIENTE,
+    VL_TOTAL,
+    DS_STATUS,
+    DT_PEDIDO
+FROM VENDAS.PEDIDO";
     }
 
+    /// <summary>
+    /// Valida os campos, interpreta o SELECT e preenche as abas com os scripts gerados.
+    /// </summary>
     private void btnGenerate_Click(object sender, EventArgs e)
     {
         try
@@ -80,7 +88,8 @@ FROM DBAMV.TRIAGEM_ATENDIMENTO";
                 ForEachRow = chkForEachRow.Checked
             };
 
-            // Adicionar tipos de DML selecionados
+            // Adicionar tipos de DML selecionados (substitui os padrões)
+            options.DmlTypes.Clear();
             if (chkInsert.Checked) options.DmlTypes.Add(TriggerDmlType.Insert);
             if (chkUpdate.Checked) options.DmlTypes.Add(TriggerDmlType.Update);
             if (chkDelete.Checked) options.DmlTypes.Add(TriggerDmlType.Delete);
@@ -127,6 +136,11 @@ FROM DBAMV.TRIAGEM_ATENDIMENTO";
         CopyToClipboard(txtTrigger.Text, "Script da Trigger");
     }
 
+    /// <summary>
+    /// Copia o conteúdo para a área de transferência, avisando o usuário do resultado.
+    /// </summary>
+    /// <param name="content">Texto a copiar.</param>
+    /// <param name="objectName">Nome amigável usado nas mensagens.</param>
     private void CopyToClipboard(string content, string objectName)
     {
         if (string.IsNullOrWhiteSpace(content))

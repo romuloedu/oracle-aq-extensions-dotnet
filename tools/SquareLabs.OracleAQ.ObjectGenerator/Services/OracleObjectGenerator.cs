@@ -3,8 +3,17 @@ using System.Text;
 
 namespace SquareLabs.OracleAQ.ObjectGenerator.Services;
 
+/// <summary>
+/// Gera os scripts SQL de fila AQ (payload RAW/JSON) e da trigger que a alimenta, compatíveis com Oracle 10g ou superior.
+/// </summary>
 public class OracleObjectGenerator
 {
+    /// <summary>
+    /// Gera o script da fila usando nomes padronizados a partir do nome-base.
+    /// </summary>
+    /// <param name="tableInfo">Tabela de origem.</param>
+    /// <param name="objectBaseName">Nome-base dos objetos.</param>
+    /// <returns>Script SQL.</returns>
     public string GenerateQueue(TableInfo tableInfo, string objectBaseName)
     {
         var options = new GenerationOptions
@@ -19,6 +28,11 @@ public class OracleObjectGenerator
         return GenerateQueue(options);
     }
 
+    /// <summary>
+    /// Gera o script da fila e da tabela de fila.
+    /// </summary>
+    /// <param name="options">Opções de geração.</param>
+    /// <returns>Script SQL.</returns>
     public string GenerateQueue(GenerationOptions options)
     {
         var sb = new StringBuilder();
@@ -50,6 +64,12 @@ public class OracleObjectGenerator
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Gera o script da trigger (INSERT/UPDATE por linha) usando nomes padronizados.
+    /// </summary>
+    /// <param name="tableInfo">Tabela de origem.</param>
+    /// <param name="objectBaseName">Nome-base dos objetos.</param>
+    /// <returns>Script SQL.</returns>
     public string GenerateTrigger(TableInfo tableInfo, string objectBaseName)
     {
         var options = new GenerationOptions
@@ -67,6 +87,11 @@ public class OracleObjectGenerator
         return GenerateTrigger(options);
     }
 
+    /// <summary>
+    /// Gera o script da trigger que publica o JSON da linha na fila.
+    /// </summary>
+    /// <param name="options">Opções de geração.</param>
+    /// <returns>Script SQL.</returns>
     public string GenerateTrigger(GenerationOptions options)
     {
         var fullTableName = string.IsNullOrEmpty(options.SourceSchema)
@@ -124,7 +149,7 @@ public class OracleObjectGenerator
         else
         {
             sb.AppendLine("  -- Condições para envio da mensagem (ajustar conforme necessário)");
-            sb.AppendLine("  -- Exemplo: IF :NEW.DH_REMOVIDO IS NULL THEN");
+            sb.AppendLine("  -- Exemplo: IF :NEW.DT_EXCLUSAO IS NULL THEN");
             sb.AppendLine("  IF TRUE THEN -- Remover esta condição ou ajustar conforme necessário");
         }
 

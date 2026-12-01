@@ -3,8 +3,16 @@ using SquareLabs.OracleAQ.ObjectGenerator.Models;
 
 namespace SquareLabs.OracleAQ.ObjectGenerator.Services;
 
+/// <summary>
+/// Extrai tabela e colunas de uma instrução SELECT simples.
+/// </summary>
 public class SqlParser
 {
+    /// <summary>
+    /// Analisa a instrução SELECT informada.
+    /// </summary>
+    /// <param name="selectStatement">Instrução SELECT completa.</param>
+    /// <returns>A tabela de origem e suas colunas.</returns>
     public TableInfo ParseSelectStatement(string selectStatement)
     {
         if (string.IsNullOrWhiteSpace(selectStatement))

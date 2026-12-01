@@ -1,6 +1,6 @@
 # Oracle AQ Object Generator
 
-Utilitário Windows Forms para gerar objetos Oracle 10g a partir de instruções SELECT.
+Utilitário Windows Forms que gera, a partir de um `SELECT`, os scripts de fila Oracle AQ (payload `RAW` com JSON) e da trigger que a alimenta. Os scripts funcionam do Oracle 10g ao 19c e são consumidos pela biblioteca `SquareLabs.OracleAQ.Extensions` com `CompatibilityLevel = Oracle10g` ou `RegisterRawJsonQueue(...)`.
 
 ## Funcionalidades
 
@@ -18,8 +18,8 @@ Esta ferramenta permite gerar automaticamente os seguintes objetos Oracle compat
 
 2. **Preencha os campos**:
    - **Instrução SELECT**: Cole a query que acessa a tabela desejada
-   - **Nome do Objeto**: Nome base que será usado para gerar os objetos (ex: TRIAGEM_ATENDIMENTO)
-   - **Owner**: Schema owner dos objetos (ex: ROMULO_EDUARDO)
+   - **Nome do Objeto**: Nome base que será usado para gerar os objetos (ex: PEDIDO)
+   - **Owner**: Schema owner dos objetos (ex: MEU_SCHEMA)
 
 3. **Configure as opções da trigger**:
    - **Tipos de DML**: Selecione quais operações devem disparar a trigger:
@@ -51,13 +51,12 @@ Esta ferramenta permite gerar automaticamente os seguintes objetos Oracle compat
 ### SELECT de entrada:
 ```sql
 SELECT 
-    CD_TRIAGEM_ATENDIMENTO,
-    DS_SENHA,
-    CD_FILA_SENHA,
-    CD_COR_REFERENCIA,
-    CD_ATENDIMENTO,
-    DH_REMOVIDO
-FROM DBAMV.TRIAGEM_ATENDIMENTO
+    CD_PEDIDO,
+    NM_CLIENTE,
+    VL_TOTAL,
+    DS_STATUS,
+    DT_PEDIDO
+FROM VENDAS.PEDIDO
 ```
 
 ### Objetos gerados:
@@ -66,17 +65,17 @@ FROM DBAMV.TRIAGEM_ATENDIMENTO
 ```sql
 BEGIN
   DBMS_AQADM.CREATE_QUEUE_TABLE(
-    queue_table        => 'TB_FILA_TRIAGEM_ATENDIMENTO',
+    queue_table        => 'TB_FILA_PEDIDO',
     queue_payload_type => 'RAW'
   );
 
   DBMS_AQADM.CREATE_QUEUE(
-    queue_name  => 'FILA_EVENTOS_TRIAGEM_ATENDIMENTO',
-    queue_table => 'TB_FILA_TRIAGEM_ATENDIMENTO'
+    queue_name  => 'FILA_EVENTOS_PEDIDO',
+    queue_table => 'TB_FILA_PEDIDO'
   );
 
   DBMS_AQADM.START_QUEUE(
-    queue_name => 'FILA_EVENTOS_TRIAGEM_ATENDIMENTO'
+    queue_name => 'FILA_EVENTOS_PEDIDO'
   );
 END;
 /
@@ -84,8 +83,8 @@ END;
 
 #### Trigger:
 ```sql
-CREATE OR REPLACE TRIGGER ROMULO_EDUARDO.TRG_EVENTO_TRIAGEM_ATENDIMENTO
-AFTER INSERT OR UPDATE ON DBAMV.TRIAGEM_ATENDIMENTO
+CREATE OR REPLACE TRIGGER MEU_SCHEMA.TRG_EVENTO_PEDIDO
+AFTER INSERT OR UPDATE ON VENDAS.PEDIDO
 FOR EACH ROW
 DECLARE
   v_json_payload       CLOB;
@@ -108,19 +107,19 @@ END;
 
 ### Exemplo com colunas específicas:
 
-Se você configurar **Colunas específicas** como `CD_COR_REFERENCIA, CD_ATENDIMENTO`, a trigger gerada incluirá:
+Se você configurar **Colunas específicas** como `DS_STATUS, VL_TOTAL`, a trigger gerada incluirá:
 
 ```sql
 -- Verificar se as colunas específicas foram alteradas
-IF UPDATING('CD_COR_REFERENCIA') OR UPDATING('CD_ATENDIMENTO') THEN
+IF UPDATING('DS_STATUS') OR UPDATING('VL_TOTAL') THEN
   -- Construir JSON e enviar para fila...
 END IF;
 ```
 
 ## Características
 
-### Compatibilidade Oracle 10g
-- Usa **RAW** como payload type (não UDT que requer Oracle 11g+)
+### Compatibilidade Oracle 10g – 19c
+- Usa **RAW** como payload type (não depende de UDT)
 - Scripts compatíveis com sintaxe Oracle 10g
 - Utiliza UTL_RAW.CAST_TO_RAW para conversão
 
@@ -151,7 +150,7 @@ SquareLabs.OracleAQ.ObjectGenerator/
 
 ## Requisitos
 
-- .NET 8.0
+- .NET 10.0 SDK
 - Windows (Windows Forms)
 - Privilégios de AQ_ADMINISTRATOR_ROLE no Oracle para executar os scripts gerados
 
