@@ -11,7 +11,6 @@ using SquareLabs.OracleAQ.Extensions.Domain.Models;
 using SquareLabs.OracleAQ.Extensions.Infrastructure.Data;
 using SquareLabs.OracleAQ.Extensions.Infrastructure.Hosting;
 using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging;
-using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging.Mapping;
 using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging.Strategies;
 using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging.Udt;
 
@@ -76,13 +75,9 @@ public static class OracleAQServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<OracleAQListenerOptions>, OracleAQListenerOptionsValidator>());
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<OracleAQListenerOptions>>().Value);
 
-        services.TryAddSingleton<IUdtMapper, UdtMapper>();
-        services.TryAddSingleton<IUdtTypeRegistrar, UdtTypeRegistrar>();
+        services.TryAddSingleton<IUdtClassValidator, UdtClassValidator>();
         services.TryAddSingleton<IOracleConnectionFactory, OracleConnectionFactory>();
-        services.TryAddSingleton<IQueuePayloadTypeResolver, QueuePayloadTypeResolver>();
-        services.TryAddSingleton<NativeUdtDequeueStrategy>();
-        services.TryAddSingleton<PlSqlUdtDequeueStrategy>();
-        services.TryAddSingleton<IDequeueStrategyFactory, DequeueStrategyFactory>();
+        services.TryAddSingleton<IDequeueStrategy, NativeUdtDequeueStrategy>();
         services.TryAddSingleton<IMessageDispatcher, MessageDispatcher>();
         services.TryAddSingleton<IQueueConsumer, QueueConsumer>();
         services.TryAddSingleton<IListenerRegistry, ListenerRegistry>();

@@ -15,13 +15,13 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging;
 /// (sujeita ao <c>max_retries</c> da fila Oracle).
 /// </remarks>
 /// <param name="connectionFactory">Fábrica de conexões Oracle.</param>
-/// <param name="strategyFactory">Seletor da estratégia de dequeue.</param>
+/// <param name="strategy">Estratégia de dequeue.</param>
 /// <param name="dispatcher">Entrega a mensagem ao listener.</param>
 /// <param name="options">Opções dos listeners.</param>
 /// <param name="logger">Logger do componente.</param>
 internal sealed partial class QueueConsumer(
     IOracleConnectionFactory connectionFactory,
-    IDequeueStrategyFactory strategyFactory,
+    IDequeueStrategy strategy,
     IMessageDispatcher dispatcher,
     OracleAQListenerOptions options,
     ILogger<QueueConsumer> logger) : IQueueConsumer
@@ -31,14 +31,13 @@ internal sealed partial class QueueConsumer(
     {
         ArgumentNullException.ThrowIfNull(listener);
 
-        var strategy = strategyFactory.Create(listener);
-        LogStarting(listener.DisplayName, strategy.GetType().Name);
+        LogStarting(listener.DisplayName);
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await ConsumeAsync(listener, strategy, stoppingToken).ConfigureAwait(false);
+                await ConsumeAsync(listener, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -62,7 +61,7 @@ internal sealed partial class QueueConsumer(
         LogStopped(listener.DisplayName);
     }
 
-    private async Task ConsumeAsync(ListenerDescriptor listener, IDequeueStrategy strategy, CancellationToken stoppingToken)
+    private async Task ConsumeAsync(ListenerDescriptor listener, CancellationToken stoppingToken)
     {
         await using var connection = await connectionFactory.OpenAsync(stoppingToken).ConfigureAwait(false);
         LogConnected(listener.Queue.Value);
@@ -85,8 +84,8 @@ internal sealed partial class QueueConsumer(
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Iniciando consumo do listener {ListenerName} com a estratégia {Strategy}.")]
-    private partial void LogStarting(string listenerName, string strategy);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Iniciando consumo do listener {ListenerName}.")]
+    private partial void LogStarting(string listenerName);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Conexão estabelecida para a fila '{QueueName}'. Aguardando mensagens...")]
     private partial void LogConnected(string queueName);

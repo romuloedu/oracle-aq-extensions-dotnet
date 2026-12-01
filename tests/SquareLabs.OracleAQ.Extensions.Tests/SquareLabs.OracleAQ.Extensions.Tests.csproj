@@ -24,6 +24,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SquareLabs.OracleAQ.Extensions\SquareLabs.OracleAQ.Extensions.csproj" />
+    <!-- Referência normal: os testes executam o gerador diretamente (GeneratorDriver) -->
+    <ProjectReference Include="..\..\src\SquareLabs.OracleAQ.Extensions.Generators\SquareLabs.OracleAQ.Extensions.Generators.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+  </ItemGroup>
+
+  <!-- Aplica o gerador também na compilação dos próprios fixtures de teste -->
+  <ItemGroup>
+    <Analyzer Include="..\..\src\SquareLabs.OracleAQ.Extensions.Generators\bin\$(Configuration)\netstandard2.0\SquareLabs.OracleAQ.Extensions.Generators.dll" />
   </ItemGroup>
 
 </Project>

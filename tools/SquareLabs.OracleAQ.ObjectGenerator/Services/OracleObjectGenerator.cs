@@ -5,7 +5,7 @@ namespace SquareLabs.OracleAQ.ObjectGenerator.Services;
 
 /// <summary>
 /// Gera os scripts SQL de uma fila Oracle AQ com payload UDT (tipo objeto) e da trigger que a alimenta.
-/// Os scripts funcionam do Oracle 10g ao 19c e são consumidos pela biblioteca <c>SquareLabs.OracleAQ.Extensions</c>.
+/// Os scripts funcionam do Oracle 11g ao 19c e são consumidos pela biblioteca <c>SquareLabs.OracleAQ.Extensions</c>.
 /// </summary>
 public class OracleObjectGenerator
 {
@@ -19,7 +19,7 @@ public class OracleObjectGenerator
     public string GenerateQueue(GenerationOptions options)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("-- Tipo objeto (payload), tabela de fila e fila Oracle AQ (compatível com Oracle 10g a 19c)");
+        sb.AppendLine("-- Tipo objeto (payload), tabela de fila e fila Oracle AQ (compatível com Oracle 11g a 19c)");
         sb.AppendLine("-- Execute como usuário com a role AQ_ADMINISTRATOR_ROLE e privilégio de CREATE TYPE.");
         sb.AppendLine("-- Revise os tipos dos atributos conforme a tabela de origem (DESC) antes de executar:");
         sb.AppendLine("-- eles foram inferidos pelo nome das colunas.");
@@ -56,8 +56,9 @@ public class OracleObjectGenerator
         sb.AppendLine("END;");
         sb.AppendLine("/");
         sb.AppendLine();
-        sb.AppendLine("-- Na aplicação .NET basta [OracleAQListener(\"" + options.Schema + "." + options.QueueName + "\")]:");
-        sb.AppendLine("-- o tipo do payload é descoberto automaticamente no catálogo do banco.");
+        sb.AppendLine("-- Na aplicação .NET:");
+        sb.AppendLine($"--   [OracleUdt(\"{options.Schema}.{options.TypeName}\")] na classe da mensagem");
+        sb.AppendLine($"--   [OracleAQListener(\"{options.Schema}.{options.QueueName}\")] no listener");
 
         return sb.ToString();
     }

@@ -7,10 +7,6 @@ namespace SquareLabs.OracleAQ.Extensions.Domain.Attributes;
 /// Toda classe que implementa <see cref="Interfaces.IOracleAQListener{TMessage}"/> precisa
 /// ser decorada com este atributo para ser descoberta pela biblioteca.
 /// </remarks>
-/// <para>
-/// O tipo UDT transportado pela fila é descoberto automaticamente no catálogo do banco. Use
-/// <see cref="UdtType"/> apenas quando o usuário da aplicação não enxergar as views de catálogo da fila.
-/// </para>
 /// <example>
 /// <code>
 /// [OracleAQListener("FILA_PEDIDOS")]
@@ -25,10 +21,4 @@ public sealed class OracleAQListenerAttribute(string queueName) : Attribute
     /// Obtém o nome da fila Oracle AQ que será consumida.
     /// </summary>
     public string QueueName { get; } = queueName;
-
-    /// <summary>
-    /// Obtém ou define o tipo UDT (<c>TIPO</c> ou <c>SCHEMA.TIPO</c>) transportado pela fila. Opcional: quando omitido,
-    /// o tipo é lido do catálogo do banco.
-    /// </summary>
-    public string? UdtType { get; set; }
 }

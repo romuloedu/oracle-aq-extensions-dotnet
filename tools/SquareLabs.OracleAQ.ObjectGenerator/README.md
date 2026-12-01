@@ -1,10 +1,10 @@
 # Oracle AQ Object Generator
 
-Utilitário Windows Forms que gera, a partir de um `SELECT`, os scripts do tipo objeto, da fila Oracle AQ e da trigger que a alimenta. Os scripts funcionam do Oracle 10g ao 19c e são consumidos pela biblioteca `SquareLabs.OracleAQ.Extensions`.
+Utilitário Windows Forms que gera, a partir de um `SELECT`, os scripts do tipo objeto, da fila Oracle AQ e da trigger que a alimenta. Os scripts funcionam do Oracle 11g ao 19c e são consumidos pela biblioteca `SquareLabs.OracleAQ.Extensions`.
 
 ## Funcionalidades
 
-Esta ferramenta permite gerar automaticamente os seguintes objetos Oracle (10g a 19c):
+Esta ferramenta permite gerar automaticamente os seguintes objetos Oracle (11g a 19c):
 
 - **Tipo objeto, Queue Table e Queue**: Para mensageria usando Oracle Advanced Queuing (AQ)
 - **Trigger**: Para capturar eventos da tabela e enviar mensagens para a queue
@@ -61,7 +61,7 @@ FROM VENDAS.PEDIDO
 
 ### Objetos gerados:
 
-#### Tipo objeto, tabela de fila e fila (Oracle 10g a 19c):
+#### Tipo objeto, tabela de fila e fila (Oracle 11g a 19c):
 ```sql
 CREATE OR REPLACE TYPE MEU_SCHEMA.TIPO_EVENTO_PEDIDO AS OBJECT (
   CD_PEDIDO NUMBER,
@@ -127,16 +127,21 @@ END IF;
 ### Uso na aplicação .NET
 
 ```csharp
+[OracleUdt("MEU_SCHEMA.TIPO_EVENTO_PEDIDO")]
+public class PedidoMessage
+{
+    public int CdPedido { get; set; }        // CD_PEDIDO
+    public string? NmCliente { get; set; }   // NM_CLIENTE
+    public decimal? VlTotal { get; set; }    // VL_TOTAL
+    public string? DsStatus { get; set; }    // DS_STATUS
+    public DateTime? DtPedido { get; set; }  // DT_PEDIDO
+}
+
 [OracleAQListener("MEU_SCHEMA.FILA_EVENTOS_PEDIDO")]
 public sealed class PedidoListener : IOracleAQListener<PedidoMessage> { /* ... */ }
-
-services.AddOracleAQListeners(options =>
-{
-    options.CompatibilityLevel = OracleCompatibilityLevel.Oracle10g;   // ou Oracle19c etc.
-});
 ```
 
-O tipo objeto da fila é descoberto automaticamente pela biblioteca.
+A classe do driver ODP.NET para o tipo objeto é gerada automaticamente pela biblioteca.
 
 ## Características
 

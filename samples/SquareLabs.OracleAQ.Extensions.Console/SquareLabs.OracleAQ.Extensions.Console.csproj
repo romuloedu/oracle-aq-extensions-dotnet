@@ -10,6 +10,11 @@
     <ProjectReference Include="..\..\src\SquareLabs.OracleAQ.Extensions\SquareLabs.OracleAQ.Extensions.csproj" />
   </ItemGroup>
 
+  <!-- Neste repositório o gerador é aplicado por caminho; ao usar o pacote NuGet ele é ativado automaticamente -->
+  <ItemGroup>
+    <Analyzer Include="..\..\src\SquareLabs.OracleAQ.Extensions.Generators\bin\$(Configuration)\netstandard2.0\SquareLabs.OracleAQ.Extensions.Generators.dll" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('appsettings.json')" />
     <None Update="appsettings.template.json" CopyToOutputDirectory="Never" />

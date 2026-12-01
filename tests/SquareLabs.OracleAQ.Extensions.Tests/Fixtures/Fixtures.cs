@@ -1,9 +1,9 @@
-using Oracle.ManagedDataAccess.Types;
 using SquareLabs.OracleAQ.Extensions.Domain.Attributes;
 using SquareLabs.OracleAQ.Extensions.Domain.Interfaces;
 
 namespace SquareLabs.OracleAQ.Extensions.Tests.Fixtures;
 
+[OracleUdt("VENDAS.TIPO_PEDIDO")]
 public class PedidoMessage
 {
     public int? CdPedido { get; set; }
@@ -13,6 +13,7 @@ public class PedidoMessage
     public bool Ativo { get; set; }
 }
 
+[OracleUdt("owner.tipo_item")]
 public class PedidoComAtributoMessage
 {
     [OracleUdtProperty("COD_ITEM")]
@@ -22,44 +23,49 @@ public class PedidoComAtributoMessage
     public string? Texto { get; set; }
 }
 
+public enum Situacao
+{
+    Aberto = 1,
+    Fechado = 2,
+}
+
+[OracleUdt("TIPO_VARIADO")]
+public class TiposVariadosMessage
+{
+    public int Inteiro { get; set; }
+    public byte? Pequeno { get; set; }
+    public double Duplo { get; set; }
+    public bool? Flag { get; set; }
+    public Situacao Estado { get; set; }
+    public Situacao? EstadoOpcional { get; set; }
+    public DateTime Data { get; set; }
+    public DateTimeOffset? Offset { get; set; }
+    public DateTimeOffset OffsetObrigatorio { get; set; }
+    public string Texto { get; set; } = string.Empty;
+    public string? TextoOpcional { get; set; }
+    public string XMLParserId { get; set; } = string.Empty;
+    public string SomenteLeitura { get; } = "fixo";
+    public static string Estatica { get; set; } = string.Empty;
+}
+
 public class SemConstrutorMessage
 {
     public SemConstrutorMessage(int valor) => Valor = valor;
     public int Valor { get; }
 }
 
-/// <summary>Imita a classe UDT (IOracleCustomType) entregue pelo driver.</summary>
-public class PedidoUdt
+public class MensagemSemUdt
 {
-    public OracleDecimal CdPedido { get; set; }
-    public OracleString Descricao { get; set; }
-    public decimal? Valor { get; set; }
-    public DateTime? DataEvento { get; set; }
-    public string? Ativo { get; set; }
-}
-
-public class ItemUdt
-{
-    [OracleObjectMapping("COD_ITEM")]
-    public decimal? Cod { get; set; }
-
-    [OracleObjectMapping("TXT")]
-    public string? Descricao { get; set; }
+    public string? Texto { get; set; }
 }
 
 [OracleAQListener("FILA_PEDIDOS")]
 public sealed class PedidoListener : IOracleAQListener<PedidoMessage>
 {
-    public static List<PedidoMessage> Received { get; } = [];
-
-    public Task HandleMessageAsync(PedidoMessage message, CancellationToken cancellationToken)
-    {
-        Received.Add(message);
-        return Task.CompletedTask;
-    }
+    public Task HandleMessageAsync(PedidoMessage message, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
-[OracleAQListener("OWNER.FILA_ITENS", UdtType = "owner.tipo_item")]
+[OracleAQListener("OWNER.FILA_ITENS")]
 public sealed class ItemListener : IOracleAQListener<PedidoComAtributoMessage>
 {
     public Task HandleMessageAsync(PedidoComAtributoMessage message, CancellationToken cancellationToken)
@@ -81,6 +87,12 @@ public sealed class ListenerFilaInvalida : IOracleAQListener<PedidoMessage>
 public sealed class ListenerMensagemSemConstrutor : IOracleAQListener<SemConstrutorMessage>
 {
     public Task HandleMessageAsync(SemConstrutorMessage message, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[OracleAQListener("FILA_SEM_UDT")]
+public sealed class ListenerMensagemSemUdt : IOracleAQListener<MensagemSemUdt>
+{
+    public Task HandleMessageAsync(MensagemSemUdt message, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 [OracleAQListener("FILA_DUPLA")]
@@ -118,10 +130,4 @@ public sealed class ListenerQueFalha : IOracleAQListener<PedidoMessage>
 {
     public Task HandleMessageAsync(PedidoMessage message, CancellationToken cancellationToken)
         => throw new InvalidOperationException("falha do negócio");
-}
-
-[OracleAQListener("FILA_UDT_INVALIDO", UdtType = "tipo; drop")]
-public sealed class ListenerUdtTypeInvalido : IOracleAQListener<PedidoMessage>
-{
-    public Task HandleMessageAsync(PedidoMessage message, CancellationToken cancellationToken) => Task.CompletedTask;
 }

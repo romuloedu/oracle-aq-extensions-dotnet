@@ -15,7 +15,7 @@
     <Version>2.0.0</Version>
     <Authors>Romulo Eduardo</Authors>
     <Company>SquareLabs</Company>
-    <Description>Listeners resilientes para Oracle Advanced Queuing (AQ) em .NET. Descubra, registre e execute consumidores de filas como Hosted Services com injeção de dependência, mapeamento de UDT e compatibilidade configurável com Oracle 10g até 19c.</Description>
+    <Description>Listeners resilientes para Oracle Advanced Queuing (AQ) em .NET. Descubra, registre e execute consumidores de filas como Hosted Services com injeção de dependência, entrega transacional e classes UDT geradas automaticamente por source generator.</Description>
     <PackageProjectUrl>https://github.com/romuloedu/oracle-aq-extensions-dotnet</PackageProjectUrl>
     <RepositoryUrl>https://github.com/romuloedu/oracle-aq-extensions-dotnet</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -35,6 +35,14 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
+  </ItemGroup>
+
+  <!-- O source generator viaja dentro do pacote como analyzer e roda no projeto que referencia a biblioteca -->
+  <ItemGroup>
+    <ProjectReference Include="..\SquareLabs.OracleAQ.Extensions.Generators\SquareLabs.OracleAQ.Extensions.Generators.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="..\SquareLabs.OracleAQ.Extensions.Generators\bin\$(Configuration)\netstandard2.0\SquareLabs.OracleAQ.Extensions.Generators.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

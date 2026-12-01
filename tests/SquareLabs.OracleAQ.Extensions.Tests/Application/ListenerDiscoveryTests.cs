@@ -22,12 +22,12 @@ public class ListenerDiscoveryTests
     }
 
     [Fact]
-    public void DiscoverTypes_DeveLerUdtTypeDoAtributo()
+    public void DiscoverTypes_DeveLerOTipoUdtDaMensagem()
     {
         var result = ListenerDiscovery.DiscoverTypes([typeof(PedidoListener), typeof(ItemListener)]);
 
-        result.Single(d => d.ListenerType == typeof(PedidoListener)).UdtType.Should().BeNull();
-        result.Single(d => d.ListenerType == typeof(ItemListener)).UdtType!.Value.Value.Should().Be("OWNER.TIPO_ITEM");
+        result.Single(d => d.ListenerType == typeof(PedidoListener)).UdtType.Value.Should().Be("VENDAS.TIPO_PEDIDO");
+        result.Single(d => d.ListenerType == typeof(ItemListener)).UdtType.Value.Should().Be("OWNER.TIPO_ITEM");
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public class ListenerDiscoveryTests
     [Theory]
     [InlineData(typeof(ListenerSemAtributo), "OracleAQListener")]
     [InlineData(typeof(ListenerFilaInvalida), "identificador Oracle")]
-    [InlineData(typeof(ListenerUdtTypeInvalido), "UdtType")]
+    [InlineData(typeof(ListenerMensagemSemUdt), "OracleUdt")]
     [InlineData(typeof(ListenerMensagemSemConstrutor), "construtor")]
     [InlineData(typeof(ListenerDuplo), "exatamente uma vez")]
     public void DiscoverTypes_DeveFalharComMensagemClaraParaListenersInvalidos(Type listener, string trecho)

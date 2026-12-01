@@ -4,7 +4,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using SquareLabs.OracleAQ.Extensions.Application.Interfaces;
 using SquareLabs.OracleAQ.Extensions.Application.Options;
-using SquareLabs.OracleAQ.Extensions.Domain.Enums;
 using SquareLabs.OracleAQ.Extensions.Domain.Exceptions;
 using SquareLabs.OracleAQ.Extensions.Infrastructure;
 using SquareLabs.OracleAQ.Extensions.Tests.Fixtures;
@@ -29,11 +28,11 @@ public class DependencyInjectionTests
     {
         var services = NewServices();
 
-        services.AddOracleAQListener<PedidoListener>(o => o.RegisterQueueUdt("FILA_PEDIDOS", "TIPO_PEDIDO"));
+        services.AddOracleAQListener<PedidoListener>(o => o.DequeueWaitSeconds = 3);
         using var provider = services.BuildServiceProvider();
 
-        provider.GetRequiredService<IUdtMapper>().Should().NotBeNull();
-        provider.GetRequiredService<IDequeueStrategyFactory>().Should().NotBeNull();
+        provider.GetRequiredService<IDequeueStrategy>().Should().NotBeNull();
+        provider.GetRequiredService<IUdtClassValidator>().Should().NotBeNull();
         provider.GetRequiredService<IMessageDispatcher>().Should().NotBeNull();
         provider.GetRequiredService<IQueueConsumer>().Should().NotBeNull();
         provider.GetRequiredService<IOracleConnectionFactory>().Should().NotBeNull();
@@ -50,14 +49,14 @@ public class DependencyInjectionTests
     {
         var services = NewServices();
 
-        services.AddOracleAQListener<PedidoListener>(o => o.RegisterQueueUdt("FILA_PEDIDOS", "T1"));
-        services.AddOracleAQListener<ItemListener>(o => o.RegisterQueueUdt("OWNER.FILA_ITENS", "T2"));
+        services.AddOracleAQListener<PedidoListener>(o => o.DequeueWaitSeconds = 1);
+        services.AddOracleAQListener<ItemListener>(o => o.RetryDelay = TimeSpan.FromSeconds(2));
         services.AddOracleAQListener<PedidoListener>(_ => { });
         using var provider = services.BuildServiceProvider();
 
         provider.GetRequiredService<IListenerRegistry>().Listeners.Should().HaveCount(2);
         provider.GetServices<IHostedService>().Should().ContainSingle();
-        provider.GetRequiredService<OracleAQListenerOptions>().QueueToUdtMap.Should().HaveCount(2);
+        provider.GetRequiredService<OracleAQListenerOptions>().RetryDelay.Should().Be(TimeSpan.FromSeconds(2));
     }
 
     [Fact]
@@ -78,16 +77,6 @@ public class DependencyInjectionTests
         var act = () => NewServices().AddOracleAQListeners(_ => { }, typeof(PedidoListener).Assembly);
 
         act.Should().Throw<OracleAQConfigurationException>();
-    }
-
-    [Fact]
-    public void AddOracleAQListener_DeveAplicarCompatibilityLevel()
-    {
-        var services = NewServices();
-        services.AddOracleAQListener<PedidoListener>(o => o.CompatibilityLevel = OracleCompatibilityLevel.Oracle10g);
-        using var provider = services.BuildServiceProvider();
-
-        provider.GetRequiredService<OracleAQListenerOptions>().CompatibilityLevel.Should().Be(OracleCompatibilityLevel.Oracle10g);
     }
 
     [Fact]

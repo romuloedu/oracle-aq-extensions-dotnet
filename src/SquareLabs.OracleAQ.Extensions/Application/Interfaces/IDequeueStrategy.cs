@@ -4,7 +4,7 @@ using SquareLabs.OracleAQ.Extensions.Domain.Models;
 namespace SquareLabs.OracleAQ.Extensions.Application.Interfaces;
 
 /// <summary>
-/// Estratégia de consumo (dequeue) de uma fila Oracle AQ. Cada versão do Oracle é atendida por uma estratégia adequada.
+/// Consome (dequeue) a próxima mensagem da fila de um listener.
 /// </summary>
 public interface IDequeueStrategy
 {
@@ -19,18 +19,6 @@ public interface IDequeueStrategy
     /// <param name="listener">O listener que receberá a mensagem.</param>
     /// <param name="cancellationToken">Token de cancelamento.</param>
     /// <returns>A mensagem mapeada, ou <see langword="null"/> se a fila estava vazia até o tempo limite.</returns>
+    /// <exception cref="Domain.Exceptions.MessageMappingException">A mensagem recebida não pôde ser convertida.</exception>
     Task<object?> DequeueAsync(OracleConnection connection, ListenerDescriptor listener, CancellationToken cancellationToken);
-}
-
-/// <summary>
-/// Seleciona a <see cref="IDequeueStrategy"/> apropriada para um listener.
-/// </summary>
-public interface IDequeueStrategyFactory
-{
-    /// <summary>
-    /// Obtém a estratégia que deve consumir a fila do listener, conforme a versão de compatibilidade configurada.
-    /// </summary>
-    /// <param name="listener">O listener.</param>
-    /// <returns>A estratégia de dequeue.</returns>
-    IDequeueStrategy Create(ListenerDescriptor listener);
 }

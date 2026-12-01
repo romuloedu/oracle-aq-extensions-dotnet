@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Options;
-using SquareLabs.OracleAQ.Extensions.Domain.Enums;
 
 namespace SquareLabs.OracleAQ.Extensions.Application.Options;
 
@@ -16,11 +15,6 @@ internal sealed class OracleAQListenerOptionsValidator : IValidateOptions<Oracle
         if (string.IsNullOrWhiteSpace(options.ConnectionString) && string.IsNullOrWhiteSpace(options.ConnectionStringName))
         {
             failures.Add("Informe ConnectionString ou ConnectionStringName.");
-        }
-
-        if (!Enum.IsDefined(options.CompatibilityLevel))
-        {
-            failures.Add($"CompatibilityLevel '{options.CompatibilityLevel}' é inválido.");
         }
 
         if (options.DequeueWaitSeconds < 1)

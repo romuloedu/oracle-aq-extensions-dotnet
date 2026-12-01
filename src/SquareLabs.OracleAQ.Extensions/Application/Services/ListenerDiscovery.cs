@@ -19,7 +19,8 @@ public static class ListenerDiscovery
     /// <returns>Os listeners encontrados, ordenados pelo nome do tipo.</returns>
     /// <exception cref="OracleAQConfigurationException">
     /// Um listener não possui <see cref="OracleAQListenerAttribute"/>, declara uma fila inválida,
-    /// implementa a interface mais de uma vez ou usa uma mensagem sem construtor público sem parâmetros.
+    /// implementa a interface mais de uma vez, ou usa uma mensagem sem construtor público sem parâmetros
+    /// ou sem <see cref="OracleUdtAttribute"/>.
     /// </exception>
     public static IReadOnlyList<ListenerDescriptor> Discover(IEnumerable<Assembly> assemblies)
     {
@@ -89,14 +90,14 @@ public static class ListenerDiscovery
             : throw new OracleAQConfigurationException(
                 $"O listener '{listenerType.Name}' declara a fila '{attribute.QueueName}', que não é um identificador Oracle válido.");
 
-        OracleIdentifier? udtType = null;
-        if (!string.IsNullOrWhiteSpace(attribute.UdtType))
-        {
-            udtType = OracleIdentifier.TryParse(attribute.UdtType, out var parsedUdt)
-                ? parsedUdt
-                : throw new OracleAQConfigurationException(
-                    $"O listener '{listenerType.Name}' declara o UdtType '{attribute.UdtType}', que não é um identificador Oracle válido.");
-        }
+        var udtAttribute = messageType.GetCustomAttribute<OracleUdtAttribute>()
+            ?? throw new OracleAQConfigurationException(
+                $"O tipo de mensagem '{messageType.FullName}' do listener '{listenerType.Name}' precisa do atributo [OracleUdt(\"SCHEMA.TIPO\")].");
+
+        var udtType = OracleIdentifier.TryParse(udtAttribute.UdtTypeName, out var parsedUdt)
+            ? parsedUdt
+            : throw new OracleAQConfigurationException(
+                $"A mensagem '{messageType.Name}' declara o tipo '{udtAttribute.UdtTypeName}', que não é um identificador Oracle válido.");
 
         return new ListenerDescriptor(listenerType, messageType, queue, udtType);
     }
