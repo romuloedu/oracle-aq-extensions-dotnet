@@ -127,12 +127,16 @@ END IF;
 ### Uso na aplicação .NET
 
 ```csharp
+[OracleAQListener("MEU_SCHEMA.FILA_EVENTOS_PEDIDO")]
+public sealed class PedidoListener : IOracleAQListener<PedidoMessage> { /* ... */ }
+
 services.AddOracleAQListeners(options =>
 {
     options.CompatibilityLevel = OracleCompatibilityLevel.Oracle10g;   // ou Oracle19c etc.
-    options.RegisterQueueUdt("MEU_SCHEMA.FILA_EVENTOS_PEDIDO", "MEU_SCHEMA.TIPO_EVENTO_PEDIDO");
 });
 ```
+
+O tipo objeto da fila é descoberto automaticamente pela biblioteca.
 
 ## Características
 

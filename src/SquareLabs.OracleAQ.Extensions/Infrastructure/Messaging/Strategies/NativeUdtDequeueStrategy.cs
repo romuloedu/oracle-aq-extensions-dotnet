@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using Oracle.ManagedDataAccess.Client;
 using SquareLabs.OracleAQ.Extensions.Application.Interfaces;
 using SquareLabs.OracleAQ.Extensions.Application.Options;
-using SquareLabs.OracleAQ.Extensions.Domain.Exceptions;
 using SquareLabs.OracleAQ.Extensions.Domain.Models;
 
 namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging.Strategies;
@@ -12,10 +11,12 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging.Strategies;
 /// Indicada para Oracle 11g, 12c, 18c e 19c.
 /// </summary>
 /// <param name="options">Opções dos listeners.</param>
+/// <param name="typeResolver">Resolvedor do tipo UDT da fila.</param>
 /// <param name="mapper">Mapeador do payload UDT para a mensagem.</param>
 /// <param name="logger">Logger do componente.</param>
 internal sealed partial class NativeUdtDequeueStrategy(
     OracleAQListenerOptions options,
+    IQueuePayloadTypeResolver typeResolver,
     IUdtMapper mapper,
     ILogger<NativeUdtDequeueStrategy> logger) : IDequeueStrategy
 {
@@ -23,17 +24,13 @@ internal sealed partial class NativeUdtDequeueStrategy(
     internal const int DequeueTimeoutErrorNumber = 25228;
 
     /// <inheritdoc />
-    public Task<object?> DequeueAsync(OracleConnection connection, ListenerDescriptor listener, CancellationToken cancellationToken)
+    public async Task<object?> DequeueAsync(OracleConnection connection, ListenerDescriptor listener, CancellationToken cancellationToken)
     {
-        if (!options.TryGetUdtTypeName(listener.Queue, out var udtTypeName))
-        {
-            throw new OracleAQConfigurationException(
-                $"A fila '{listener.Queue}' não possui UDT registrado. Use options.RegisterQueueUdt(\"{listener.Queue}\", \"TIPO_UDT\").");
-        }
+        var udtTypeName = (await typeResolver.ResolveAsync(connection, listener, cancellationToken).ConfigureAwait(false)).Value;
 
         // O driver expõe apenas dequeue síncrono; a espera é limitada por DequeueWaitSeconds,
         // permitindo que o cancelamento seja observado a cada ciclo.
-        return Task.Run(() => Dequeue(connection, listener, udtTypeName), cancellationToken);
+        return await Task.Run(() => Dequeue(connection, listener, udtTypeName), cancellationToken).ConfigureAwait(false);
     }
 
     private object? Dequeue(OracleConnection connection, ListenerDescriptor listener, string udtTypeName)

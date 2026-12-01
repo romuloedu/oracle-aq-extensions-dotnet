@@ -79,6 +79,7 @@ public static class OracleAQServiceCollectionExtensions
         services.TryAddSingleton<IUdtMapper, UdtMapper>();
         services.TryAddSingleton<IUdtTypeRegistrar, UdtTypeRegistrar>();
         services.TryAddSingleton<IOracleConnectionFactory, OracleConnectionFactory>();
+        services.TryAddSingleton<IQueuePayloadTypeResolver, QueuePayloadTypeResolver>();
         services.TryAddSingleton<NativeUdtDequeueStrategy>();
         services.TryAddSingleton<PlSqlUdtDequeueStrategy>();
         services.TryAddSingleton<IDequeueStrategyFactory, DequeueStrategyFactory>();

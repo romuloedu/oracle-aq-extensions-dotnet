@@ -90,6 +90,8 @@ public sealed class PedidoListener(IPedidoService pedidos, ILogger<PedidoListene
 
 ### 3. Registre na aplicação
 
+O tipo UDT que a fila transporta é descoberto automaticamente no catálogo do banco; não é preciso configurá-lo.
+
 ```csharp
 using SquareLabs.OracleAQ.Extensions.Domain.Enums;
 using SquareLabs.OracleAQ.Extensions.Infrastructure;
@@ -102,9 +104,6 @@ builder.Services.AddOracleAQListeners(options =>
 {
     options.ConnectionStringName = "OracleDb";
     options.CompatibilityLevel   = OracleCompatibilityLevel.Oracle19c;   // padrão
-
-    // fila -> tipo de objeto (UDT) que trafega nela
-    options.RegisterQueueUdt("FILA_PEDIDOS", "TIPO_PEDIDO");
 });
 
 await builder.Build().RunAsync();
@@ -164,18 +163,17 @@ Em todas as versões a fila transporta um **tipo objeto (UDT)**. O que muda é c
 | `Oracle18c` | 18c | Nativo | Sim |
 | `Oracle19c` *(padrão)* | 19c | Nativo | Sim |
 
-No Oracle 10g o driver não consegue resolver UDTs (erro `PLS-00306 ... GET_TYPE_SHAPE`). Por isso a biblioteca executa o dequeue em PL/SQL e nunca entrega o objeto ao driver. Os atributos são descobertos em `ALL_TYPE_ATTRS` e casados com as propriedades da sua mensagem pelas mesmas regras de nome do mapeamento. Basta a mensagem POCO e o registro da fila:
+No Oracle 10g o driver não consegue resolver UDTs (erro `PLS-00306 ... GET_TYPE_SHAPE`). Por isso a biblioteca executa o dequeue em PL/SQL e nunca entrega o objeto ao driver. Os atributos são descobertos em `ALL_TYPE_ATTRS` e casados com as propriedades da sua mensagem pelas mesmas regras de nome do mapeamento. Basta a mensagem POCO e o listener:
 
 ```csharp
 builder.Services.AddOracleAQListeners(options =>
 {
     options.ConnectionStringName = "OracleDb";
     options.CompatibilityLevel   = OracleCompatibilityLevel.Oracle10g;
-    options.RegisterQueueUdt("MEU_SCHEMA.FILA_EVENTOS_PEDIDO", "MEU_SCHEMA.TIPO_EVENTO_PEDIDO");
 });
 ```
 
-Requisitos e limites do modo 10g: o usuário da aplicação precisa enxergar o tipo em `ALL_TYPE_ATTRS` (privilégio `EXECUTE` no tipo) e os atributos lidos devem ser `NUMBER`, `VARCHAR2`/`CHAR`, `DATE` ou `TIMESTAMP`; atributos de outros tipos são ignorados com um aviso no log.
+Requisitos e limites do modo 10g: o usuário da aplicação precisa enxergar a fila no catálogo e o tipo em `ALL_TYPE_ATTRS` (privilégio `EXECUTE` no tipo) e os atributos lidos devem ser `NUMBER`, `VARCHAR2`/`CHAR`, `DATE` ou `TIMESTAMP`; atributos de outros tipos são ignorados com um aviso no log.
 
 > A pasta [`tools/SquareLabs.OracleAQ.ObjectGenerator`](tools/SquareLabs.OracleAQ.ObjectGenerator) traz um utilitário Windows Forms que, a partir de um `SELECT`, gera o tipo objeto, a fila e a trigger que enfileira as alterações de uma tabela.
 
@@ -188,8 +186,18 @@ Requisitos e limites do modo 10g: o usuário da aplicação precisa enxergar o t
 | `CompatibilityLevel` | `Oracle19c` | Versão do Oracle (10g, 11g, 12c, 18c ou 19c). |
 | `DequeueWaitSeconds` | `5` | Quanto cada tentativa de dequeue espera por uma mensagem antes de checar o cancelamento. |
 | `RetryDelay` | `5 s` | Espera antes de reconectar após uma falha. |
-| `RegisterQueueUdt(fila, tipo)` | — | **Obrigatório.** Associa uma fila ao tipo UDT que ela transporta (aceita `SCHEMA.NOME`). |
+| `RegisterQueueUdt(fila, tipo)` | — | Opcional. Define o tipo UDT de uma fila, sobrepondo o atributo e o catálogo (aceita `SCHEMA.NOME`). |
 | `RegisterQueueUdtWithSchema(fila, tipo, schema)` | — | Igual ao anterior, com o schema separado. |
+
+### Como o tipo UDT da fila é descoberto
+
+A biblioteca precisa saber qual tipo objeto a fila transporta. A ordem de precedência é:
+
+1. `options.RegisterQueueUdt("FILA", "SCHEMA.TIPO")`;
+2. `[OracleAQListener("FILA", UdtType = "SCHEMA.TIPO")]`;
+3. o **catálogo do banco** (`ALL_QUEUES` + `ALL_QUEUE_TABLES`) — é o comportamento padrão e não exige configuração.
+
+Use as opções 1 ou 2 apenas se o usuário da aplicação não enxergar a fila nas views de catálogo (por exemplo, sem privilégio sobre a fila).
 
 Registro de listeners:
 
@@ -214,7 +222,7 @@ conecta ─► BEGIN ─► dequeue (espera até DequeueWaitSeconds)
 
 - **Falha de conexão ou listener?** O erro é registrado em log, a biblioteca aguarda `RetryDelay` e reconecta. Defina `max_retries` na fila Oracle para que mensagens problemáticas sigam para a *exception queue*.
 - **Mensagem com formato inesperado?** Um `MessageMappingException` informa qual campo falhou e a mensagem é tratada como uma falha de listener.
-- **Configuração incorreta** (fila sem tipo registrado, listener sem `[OracleAQListener]`, nome de fila inválido) falha **na inicialização**, com uma mensagem objetiva.
+- **Configuração incorreta** (listener sem `[OracleAQListener]`, nome de fila ou de tipo inválido) falha **na inicialização**; fila inexistente, invisível ou sem payload objeto falha ao conectar, com uma mensagem objetiva.
 - **Paralelismo:** cada listener consome sua fila em uma conexão própria. Para escalar o consumo de uma mesma fila, execute mais instâncias da aplicação.
 
 ## Arquitetura

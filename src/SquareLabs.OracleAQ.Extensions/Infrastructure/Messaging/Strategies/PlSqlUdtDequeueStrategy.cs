@@ -25,10 +25,12 @@ namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging.Strategies;
 /// <c>N*</c>), <c>DATE</c> e <c>TIMESTAMP</c>.
 /// </remarks>
 /// <param name="options">Opções dos listeners.</param>
+/// <param name="typeResolver">Resolvedor do tipo UDT da fila.</param>
 /// <param name="mapper">Mapeador do dicionário de atributos para a mensagem.</param>
 /// <param name="logger">Logger do componente.</param>
 internal sealed partial class PlSqlUdtDequeueStrategy(
     OracleAQListenerOptions options,
+    IQueuePayloadTypeResolver typeResolver,
     IUdtMapper mapper,
     ILogger<PlSqlUdtDequeueStrategy> logger) : IDequeueStrategy
 {
@@ -161,13 +163,7 @@ internal sealed partial class PlSqlUdtDequeueStrategy(
             return cached;
         }
 
-        if (!options.TryGetUdtTypeName(listener.Queue, out var udtTypeName))
-        {
-            throw new OracleAQConfigurationException(
-                $"A fila '{listener.Queue}' não possui UDT registrado. Use options.RegisterQueueUdt(\"{listener.Queue}\", \"TIPO_UDT\").");
-        }
-
-        var udt = OracleIdentifier.Parse(udtTypeName);
+        var udt = await typeResolver.ResolveAsync(connection, listener, cancellationToken).ConfigureAwait(false);
         var catalog = await ReadCatalogAsync(connection, udt, cancellationToken).ConfigureAwait(false);
         if (catalog.Count == 0)
         {

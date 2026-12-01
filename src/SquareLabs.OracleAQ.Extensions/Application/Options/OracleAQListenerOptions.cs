@@ -37,12 +37,13 @@ public sealed class OracleAQListenerOptions
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// Mapeamentos fila → tipo UDT registrados (chaves e valores em maiúsculas).
+    /// Mapeamentos fila → tipo UDT definidos explicitamente (chaves e valores em maiúsculas).
     /// </summary>
     public IReadOnlyDictionary<string, string> QueueToUdtMap => _queueToUdtMap;
 
     /// <summary>
-    /// Registra o tipo UDT Oracle que trafega em uma fila.
+    /// Define explicitamente o tipo UDT Oracle que trafega em uma fila, sobrepondo o atributo do listener e o catálogo
+    /// do banco. Opcional: por padrão o tipo é descoberto automaticamente.
     /// </summary>
     /// <param name="queueName">Nome da fila (opcionalmente <c>SCHEMA.FILA</c>).</param>
     /// <param name="udtTypeName">Nome do tipo UDT (opcionalmente <c>SCHEMA.TIPO</c>).</param>

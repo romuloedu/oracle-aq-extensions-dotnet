@@ -70,19 +70,6 @@ public class HostingTests
     }
 
     [Fact]
-    public async Task HostedService_DeveFalharRapidoQuandoFilaNaoTemUdt()
-    {
-        var consumer = new Mock<IQueueConsumer>();
-        using var service = BuildHostedService(ListenerDiscovery.DiscoverTypes([typeof(PedidoListener)]), new OracleAQListenerOptions(), consumer);
-
-        await service.StartAsync(CancellationToken.None);
-        var act = () => service.ExecuteTask!;
-
-        await act.Should().ThrowAsync<OracleAQConfigurationException>().WithMessage("*FILA_PEDIDOS*");
-        consumer.Verify(c => c.RunAsync(It.IsAny<ListenerDescriptor>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
     public async Task QueueConsumer_DeveTentarNovamenteAposFalhaDeConexaoEParaNoCancelamento()
     {
         var attempts = 0;

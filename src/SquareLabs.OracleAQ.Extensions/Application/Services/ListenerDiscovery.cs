@@ -89,6 +89,15 @@ public static class ListenerDiscovery
             : throw new OracleAQConfigurationException(
                 $"O listener '{listenerType.Name}' declara a fila '{attribute.QueueName}', que não é um identificador Oracle válido.");
 
-        return new ListenerDescriptor(listenerType, messageType, queue);
+        OracleIdentifier? udtType = null;
+        if (!string.IsNullOrWhiteSpace(attribute.UdtType))
+        {
+            udtType = OracleIdentifier.TryParse(attribute.UdtType, out var parsedUdt)
+                ? parsedUdt
+                : throw new OracleAQConfigurationException(
+                    $"O listener '{listenerType.Name}' declara o UdtType '{attribute.UdtType}', que não é um identificador Oracle válido.");
+        }
+
+        return new ListenerDescriptor(listenerType, messageType, queue, udtType);
     }
 }

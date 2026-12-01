@@ -12,8 +12,8 @@ builder.Services.AddOracleAQListeners(options =>
     // Versão do banco: Oracle10g, Oracle11g, Oracle12c, Oracle18c ou Oracle19c (padrão).
     options.CompatibilityLevel = OracleCompatibilityLevel.Oracle19c;
 
-    // Fila -> tipo de objeto (UDT) que trafega nela.
-    options.RegisterQueueUdt("FILA_PEDIDOS", "TIPO_PEDIDO");
+    // O tipo UDT de cada fila é descoberto no catálogo do banco. Se necessário, informe-o:
+    // options.RegisterQueueUdt("FILA_PEDIDOS", "TIPO_PEDIDO");
 });
 
 await builder.Build().RunAsync();

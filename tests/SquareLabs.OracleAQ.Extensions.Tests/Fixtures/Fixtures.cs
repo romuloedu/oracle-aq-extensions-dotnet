@@ -59,7 +59,7 @@ public sealed class PedidoListener : IOracleAQListener<PedidoMessage>
     }
 }
 
-[OracleAQListener("OWNER.FILA_ITENS")]
+[OracleAQListener("OWNER.FILA_ITENS", UdtType = "owner.tipo_item")]
 public sealed class ItemListener : IOracleAQListener<PedidoComAtributoMessage>
 {
     public Task HandleMessageAsync(PedidoComAtributoMessage message, CancellationToken cancellationToken)
@@ -118,4 +118,10 @@ public sealed class ListenerQueFalha : IOracleAQListener<PedidoMessage>
 {
     public Task HandleMessageAsync(PedidoMessage message, CancellationToken cancellationToken)
         => throw new InvalidOperationException("falha do negócio");
+}
+
+[OracleAQListener("FILA_UDT_INVALIDO", UdtType = "tipo; drop")]
+public sealed class ListenerUdtTypeInvalido : IOracleAQListener<PedidoMessage>
+{
+    public Task HandleMessageAsync(PedidoMessage message, CancellationToken cancellationToken) => Task.CompletedTask;
 }

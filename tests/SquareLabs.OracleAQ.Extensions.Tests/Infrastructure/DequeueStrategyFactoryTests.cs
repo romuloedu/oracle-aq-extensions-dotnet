@@ -5,6 +5,7 @@ using SquareLabs.OracleAQ.Extensions.Application.Interfaces;
 using SquareLabs.OracleAQ.Extensions.Application.Options;
 using SquareLabs.OracleAQ.Extensions.Application.Services;
 using SquareLabs.OracleAQ.Extensions.Domain.Enums;
+using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging;
 using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging.Mapping;
 using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging.Strategies;
 using SquareLabs.OracleAQ.Extensions.Tests.Fixtures;
@@ -19,6 +20,7 @@ public class DequeueStrategyFactoryTests
         services.AddLogging();
         services.AddSingleton(options);
         services.AddSingleton<IUdtMapper, UdtMapper>();
+        services.AddSingleton<IQueuePayloadTypeResolver, QueuePayloadTypeResolver>();
         services.AddSingleton<NativeUdtDequeueStrategy>();
         services.AddSingleton<PlSqlUdtDequeueStrategy>();
         var provider = services.BuildServiceProvider();
@@ -70,24 +72,4 @@ public class DequeueStrategyFactoryTests
     [InlineData("TIPO_ANINHADO")]
     public void ToDbType_DeveRetornarNuloParaTiposNaoSuportados(string oracleType)
         => PlSqlUdtDequeueStrategy.ToDbType(oracleType).Should().BeNull();
-
-    [Fact]
-    public async Task PlSqlUdt_DeveExigirUdtRegistrado()
-    {
-        var strategy = new PlSqlUdtDequeueStrategy(new OracleAQListenerOptions(), new UdtMapper(), Microsoft.Extensions.Logging.Abstractions.NullLogger<PlSqlUdtDequeueStrategy>.Instance);
-
-        var act = () => strategy.DequeueAsync(new OracleConnection(), ListenerDiscovery.Describe(typeof(PedidoListener)), CancellationToken.None);
-
-        await act.Should().ThrowAsync<SquareLabs.OracleAQ.Extensions.Domain.Exceptions.OracleAQConfigurationException>().WithMessage("*RegisterQueueUdt*");
-    }
-
-    [Fact]
-    public async Task NativeUdt_DeveExigirUdtRegistrado()
-    {
-        var strategy = new NativeUdtDequeueStrategy(new OracleAQListenerOptions(), new UdtMapper(), Microsoft.Extensions.Logging.Abstractions.NullLogger<NativeUdtDequeueStrategy>.Instance);
-
-        var act = () => strategy.DequeueAsync(null!, ListenerDiscovery.Describe(typeof(PedidoListener)), CancellationToken.None);
-
-        await act.Should().ThrowAsync<SquareLabs.OracleAQ.Extensions.Domain.Exceptions.OracleAQConfigurationException>().WithMessage("*RegisterQueueUdt*");
-    }
 }

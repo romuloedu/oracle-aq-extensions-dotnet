@@ -56,8 +56,8 @@ public class OracleObjectGenerator
         sb.AppendLine("END;");
         sb.AppendLine("/");
         sb.AppendLine();
-        sb.AppendLine("-- Configuração na aplicação .NET:");
-        sb.AppendLine($"--   options.RegisterQueueUdt(\"{options.Schema}.{options.QueueName}\", \"{options.Schema}.{options.TypeName}\");");
+        sb.AppendLine("-- Na aplicação .NET basta [OracleAQListener(\"" + options.Schema + "." + options.QueueName + "\")]:");
+        sb.AppendLine("-- o tipo do payload é descoberto automaticamente no catálogo do banco.");
 
         return sb.ToString();
     }
