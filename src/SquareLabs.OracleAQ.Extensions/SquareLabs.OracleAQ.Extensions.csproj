@@ -1,20 +1,25 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    
+    <RootNamespace>SquareLabs.OracleAQ.Extensions</RootNamespace>
+
+    <!-- Documentação XML obrigatória para tudo que é público -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <!-- A biblioteca é compilada com análise estrita; em Release qualquer aviso quebra o build -->
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
+
     <!-- NuGet Package Properties -->
     <PackageId>SquareLabs.OracleAQ.Extensions</PackageId>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <Authors>Romulo Eduardo</Authors>
     <Company>SquareLabs</Company>
-    <Description>Uma biblioteca .NET leve e resiliente para criar listeners (Hosted Services) para o Oracle Advanced Queuing (AQ). Integra-se com injeção de dependência para descobrir e gerenciar seus processadores de mensagens de forma automática, com lógica de reconexão e mapeamento de UDTs embutidos.</Description>
+    <Description>Listeners resilientes para Oracle Advanced Queuing (AQ) em .NET. Descubra, registre e execute consumidores de filas como Hosted Services com injeção de dependência, mapeamento de UDT e compatibilidade configurável com Oracle 10g até 19c.</Description>
     <PackageProjectUrl>https://github.com/romuloedu/oracle-aq-extensions-dotnet</PackageProjectUrl>
     <RepositoryUrl>https://github.com/romuloedu/oracle-aq-extensions-dotnet</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageTags>oracle;advanced-queuing;dotnet;messaging;udt;hosted-service</PackageTags>
+    <PackageTags>oracle;advanced-queuing;aq;dotnet;messaging;udt;hosted-service;background-service</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
@@ -28,8 +33,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.9" />
-    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.9.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SquareLabs.OracleAQ.Extensions.Tests" />
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
   </ItemGroup>
 
 </Project>

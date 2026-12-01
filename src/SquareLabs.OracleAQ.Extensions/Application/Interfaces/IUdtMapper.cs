@@ -1,18 +1,25 @@
-namespace SquareLabs.OracleAQ.Extensions.Application.Interfaces
+namespace SquareLabs.OracleAQ.Extensions.Application.Interfaces;
+
+/// <summary>
+/// Converte o payload UDT recebido do Oracle em uma mensagem POCO.
+/// </summary>
+public interface IUdtMapper
 {
     /// <summary>
-    /// Interface para mapeamento de payloads Oracle UDT para objetos C#.
-    /// Fornece um método para mapear um payload UDT para um tipo de classe especificado.
+    /// Mapeia o payload UDT para uma nova instância de <typeparamref name="T"/>.
     /// </summary>
-    public interface IUdtMapper
-    {
-        /// <summary>
-        /// Mapeia o payload UDT fornecido para uma instância do tipo de classe especificado T.
-        /// O tipo de classe T deve possuir um construtor sem parâmetros.
-        /// </summary>
-        /// <typeparam name="T">O tipo da classe para o qual mapear o payload UDT.</typeparam>
-        /// <param name="udtPayload">O payload UDT a ser mapeado.</param>
-        /// <returns>Uma instância do tipo de classe especificado T.</returns>
-        T Map<T>(object udtPayload) where T : class, new();
-    }
+    /// <typeparam name="T">Tipo da mensagem de destino (construtor público sem parâmetros).</typeparam>
+    /// <param name="udtPayload">Instância da classe UDT (<c>IOracleCustomType</c>) entregue pelo driver.</param>
+    /// <returns>A mensagem preenchida.</returns>
+    /// <exception cref="Domain.Exceptions.MessageMappingException">Um valor não pôde ser convertido.</exception>
+    T Map<T>(object udtPayload) where T : class, new();
+
+    /// <summary>
+    /// Mapeia o payload UDT para uma nova instância de <paramref name="targetType"/>.
+    /// </summary>
+    /// <param name="udtPayload">Instância da classe UDT entregue pelo driver.</param>
+    /// <param name="targetType">Tipo da mensagem de destino (construtor público sem parâmetros).</param>
+    /// <returns>A mensagem preenchida.</returns>
+    /// <exception cref="Domain.Exceptions.MessageMappingException">Um valor não pôde ser convertido.</exception>
+    object Map(object udtPayload, Type targetType);
 }

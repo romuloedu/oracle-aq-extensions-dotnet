@@ -1,16 +1,18 @@
-namespace SquareLabs.OracleAQ.Extensions.Domain.Attributes
+namespace SquareLabs.OracleAQ.Extensions.Domain.Attributes;
+
+/// <summary>
+/// Indica o nome do atributo/coluna Oracle (campo do UDT ou chave do JSON) que alimenta a propriedade decorada.
+/// </summary>
+/// <remarks>
+/// Sem este atributo, o mapeamento é feito pelo nome da propriedade, ignorando maiúsculas/minúsculas
+/// e separadores <c>_</c> (por exemplo, <c>CD_PEDIDO</c> corresponde a <c>CdPedido</c>).
+/// </remarks>
+/// <param name="fieldName">Nome do campo no Oracle.</param>
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
+public sealed class OracleUdtPropertyAttribute(string fieldName) : Attribute
 {
     /// <summary>
-    /// Inicializa uma nova instância da classe <see cref="OracleUdtPropertyAttribute"/>.
+    /// Obtém o nome do campo Oracle mapeado para a propriedade.
     /// </summary>
-    /// <param name="fieldName">O nome da propriedade UDT.</param>
-    [AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
-    public sealed class OracleUdtPropertyAttribute(string fieldName) : Attribute
-    {
-        /// <summary>
-        /// Obtém ou define o nome da propriedade UDT.
-        /// Esta propriedade é usada para mapear a propriedade UDT para um campo específico no banco de dados Oracle.
-        /// </summary>
-        public string FieldName { get; } = fieldName;
-    }
+    public string FieldName { get; } = fieldName;
 }
