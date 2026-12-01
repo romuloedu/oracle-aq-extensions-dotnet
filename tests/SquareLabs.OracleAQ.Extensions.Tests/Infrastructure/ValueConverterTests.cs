@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Oracle.ManagedDataAccess.Types;
 using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging.Mapping;
 
@@ -54,18 +53,4 @@ public class ValueConverterTests
     [Fact]
     public void Convert_DeveLancarParaValorInconvertivel()
         => ((Action)(() => ValueConverter.Convert("abc", typeof(int)))).Should().Throw<FormatException>();
-
-    [Fact]
-    public void FromJson_DeveProduzirValoresClr()
-    {
-        using var doc = JsonDocument.Parse("""{"s":"a","n":1.5,"t":true,"f":false,"z":null,"o":{"x":1}}""");
-        var root = doc.RootElement;
-
-        ValueConverter.FromJson(root.GetProperty("s")).Should().Be("a");
-        ValueConverter.FromJson(root.GetProperty("n")).Should().Be(1.5m);
-        ValueConverter.FromJson(root.GetProperty("t")).Should().Be(true);
-        ValueConverter.FromJson(root.GetProperty("f")).Should().Be(false);
-        ValueConverter.FromJson(root.GetProperty("z")).Should().BeNull();
-        ValueConverter.FromJson(root.GetProperty("o")).Should().BeOfType<JsonElement>();
-    }
 }

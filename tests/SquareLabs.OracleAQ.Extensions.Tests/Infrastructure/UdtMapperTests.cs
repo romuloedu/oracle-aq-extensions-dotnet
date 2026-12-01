@@ -52,6 +52,38 @@ public class UdtMapperTests
     }
 
     [Fact]
+    public void Map_DeveAceitarDicionarioDeAtributosDoDequeuePlSql()
+    {
+        var atributos = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["CD_PEDIDO"] = new OracleDecimal(9),
+            ["DESCRICAO"] = new OracleString("Mouse"),
+            ["DATA_EVENTO"] = new OracleTimeStamp(new DateTime(2026, 2, 3)),
+            ["VALOR"] = OracleDecimal.Null,
+            ["ATIVO"] = new OracleString("N"),
+        };
+
+        var message = _mapper.Map<PedidoMessage>(atributos);
+
+        message.CdPedido.Should().Be(9);
+        message.Descricao.Should().Be("Mouse");
+        message.DataEvento.Should().Be(new DateTime(2026, 2, 3));
+        message.Valor.Should().BeNull();
+        message.Ativo.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Map_DeveCasarAtributoDoDicionarioPorOracleUdtProperty()
+    {
+        var atributos = new Dictionary<string, object?> { ["COD_ITEM"] = new OracleDecimal(3), ["TXT"] = new OracleString("t") };
+
+        var message = _mapper.Map<PedidoComAtributoMessage>(atributos);
+
+        message.Codigo.Should().Be(3);
+        message.Texto.Should().Be("t");
+    }
+
+    [Fact]
     public void Map_NaoGenerico_DeveRetornarOTipoSolicitado()
         => _mapper.Map(new PedidoUdt(), typeof(PedidoMessage)).Should().BeOfType<PedidoMessage>();
 

@@ -1,7 +1,7 @@
 namespace SquareLabs.OracleAQ.Extensions.Domain.Attributes;
 
 /// <summary>
-/// Indica o nome do atributo/coluna Oracle (campo do UDT ou chave do JSON) que alimenta a propriedade decorada.
+/// Indica o nome do atributo/coluna Oracle (campo do UDT) que alimenta a propriedade decorada.
 /// </summary>
 /// <remarks>
 /// Sem este atributo, o mapeamento é feito pelo nome da propriedade, ignorando maiúsculas/minúsculas

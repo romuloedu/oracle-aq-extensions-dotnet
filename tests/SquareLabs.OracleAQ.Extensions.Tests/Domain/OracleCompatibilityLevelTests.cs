@@ -10,6 +10,6 @@ public class OracleCompatibilityLevelTests
     [InlineData(OracleCompatibilityLevel.Oracle12c, false)]
     [InlineData(OracleCompatibilityLevel.Oracle18c, false)]
     [InlineData(OracleCompatibilityLevel.Oracle19c, false)]
-    public void RequiresRawJsonPayload_DeveSerVerdadeiroApenasPara10g(OracleCompatibilityLevel level, bool expected)
-        => level.RequiresRawJsonPayload().Should().Be(expected);
+    public void RequiresPlSqlDequeue_DeveSerVerdadeiroApenasPara10g(OracleCompatibilityLevel level, bool expected)
+        => level.RequiresPlSqlDequeue().Should().Be(expected);
 }

@@ -26,7 +26,7 @@ Consumir o Oracle AQ direto com ODP.NET exige abrir conexões, controlar transa�
 | Você escreve | A biblioteca cuida de |
 | --- | --- |
 | A regra de negócio no `HandleMessageAsync` | Conexão, transação e *commit/rollback* por mensagem |
-| Uma classe POCO para a mensagem | Mapeamento UDT/JSON → POCO, com conversão de tipos |
+| Uma classe POCO para a mensagem | Mapeamento UDT → POCO, com conversão de tipos |
 | `AddOracleAQListeners(...)` | Descoberta dos listeners e ciclo de vida do *Hosted Service* |
 | Nada | Reconexão automática, cancelamento limpo e logs estruturados |
 
@@ -35,7 +35,7 @@ Consumir o Oracle AQ direto com ODP.NET exige abrir conexões, controlar transa�
 - **Descoberta automática** — qualquer classe com `[OracleAQListener]` e `IOracleAQListener<T>` é registrada e executada.
 - **Injeção de dependência nativa** — cada mensagem roda em um escopo próprio: injete `DbContext`, `HttpClient`, repositórios etc.
 - **Entrega transacional** — *commit* quando o listener conclui; *rollback* (a mensagem volta para a fila) quando ele lança exceção.
-- **Compatibilidade Oracle 10g → 19c** com uma única opção (`CompatibilityLevel`).
+- **Compatibilidade Oracle 10g → 19c** com uma única opção (`CompatibilityLevel`), usando o mesmo modelo de fila UDT em todas as versões.
 - **Mapeamento flexível** — por nome (`CD_PEDIDO` ⇄ `CdPedido`), por atributo (`[OracleUdtProperty]`) e com conversão automática (`decimal` → `int`, texto → data, `"S"`/`"N"` → `bool`...).
 - **Resiliente** — reconecta sozinho após falhas e respeita o `CancellationToken` no encerramento da aplicação.
 - **Seguro** — nomes de fila/tipo são validados como identificadores Oracle; nada é concatenado em SQL sem validação.
@@ -118,9 +118,9 @@ await builder.Build().RunAsync();
 }
 ```
 
-### 4. Declare a classe UDT do driver (filas com payload UDT)
+### 4. Declare a classe UDT do driver (Oracle 11g ou superior)
 
-O driver ODP.NET precisa conhecer o tipo Oracle. Declare a classe e a *factory* uma vez; a biblioteca valida os dois na inicialização e avisa no log se faltar algo.
+No dequeue nativo o driver ODP.NET precisa conhecer o tipo Oracle. **No Oracle 10g esta etapa não é necessária** — veja a seção de compatibilidade. Declare a classe e a *factory* uma vez; a biblioteca valida os dois na inicialização e avisa no log se faltar algo.
 
 ```csharp
 [OracleCustomTypeMapping("TIPO_PEDIDO")]
@@ -154,34 +154,30 @@ public class PedidoUdtFactory : IOracleCustomTypeFactory
 
 ## Compatibilidade com Oracle 10g a 19c
 
-A opção `CompatibilityLevel` escolhe a estratégia de consumo adequada para a versão do seu banco:
+Em todas as versões a fila transporta um **tipo objeto (UDT)**. O que muda é como a biblioteca faz o dequeue, escolhido por `CompatibilityLevel`:
 
-| `CompatibilityLevel` | Banco | Payload da fila | Estratégia |
+| `CompatibilityLevel` | Banco | Dequeue | Precisa de classe `IOracleCustomType`? |
 | --- | --- | --- | --- |
-| `Oracle10g` | 10g | `RAW` com JSON (UTF-8) | `DBMS_AQ.DEQUEUE` via PL/SQL — não depende da resolução de UDT pelo driver |
-| `Oracle11g` | 11g | UDT | Dequeue nativo (`OracleAQQueue`) |
-| `Oracle12c` | 12c | UDT | Dequeue nativo |
-| `Oracle18c` | 18c | UDT | Dequeue nativo |
-| `Oracle19c` *(padrão)* | 19c | UDT | Dequeue nativo |
+| `Oracle10g` | 10g | PL/SQL (`DBMS_AQ.DEQUEUE`), lendo os atributos do objeto como valores escalares | Não |
+| `Oracle11g` | 11g | Nativo (`OracleAQQueue`) | Sim |
+| `Oracle12c` | 12c | Nativo | Sim |
+| `Oracle18c` | 18c | Nativo | Sim |
+| `Oracle19c` *(padrão)* | 19c | Nativo | Sim |
+
+No Oracle 10g o driver não consegue resolver UDTs (erro `PLS-00306 ... GET_TYPE_SHAPE`). Por isso a biblioteca executa o dequeue em PL/SQL e nunca entrega o objeto ao driver. Os atributos são descobertos em `ALL_TYPE_ATTRS` e casados com as propriedades da sua mensagem pelas mesmas regras de nome do mapeamento. Basta a mensagem POCO e o registro da fila:
 
 ```csharp
-// Banco legado (10g): a fila carrega JSON em um payload RAW
 builder.Services.AddOracleAQListeners(options =>
 {
     options.ConnectionStringName = "OracleDb";
     options.CompatibilityLevel   = OracleCompatibilityLevel.Oracle10g;
+    options.RegisterQueueUdt("MEU_SCHEMA.FILA_EVENTOS_PEDIDO", "MEU_SCHEMA.TIPO_EVENTO_PEDIDO");
 });
 ```
 
-Você também pode usar filas `RAW`/JSON em qualquer versão, queue a queue:
+Requisitos e limites do modo 10g: o usuário da aplicação precisa enxergar o tipo em `ALL_TYPE_ATTRS` (privilégio `EXECUTE` no tipo) e os atributos lidos devem ser `NUMBER`, `VARCHAR2`/`CHAR`, `DATE` ou `TIMESTAMP`; atributos de outros tipos são ignorados com um aviso no log.
 
-```csharp
-options.RegisterRawJsonQueue("FILA_EVENTOS");   // consome como RAW/JSON mesmo em 19c
-```
-
-No modo RAW/JSON as chaves do JSON seguem as mesmas regras de nome do mapeamento por UDT: `cdPedido`, `CD_PEDIDO` e `CdPedido` alimentam a propriedade `CdPedido`.
-
-> A pasta [`tools/SquareLabs.OracleAQ.ObjectGenerator`](tools/SquareLabs.OracleAQ.ObjectGenerator) traz um utilitário Windows Forms que gera os scripts da fila `RAW` e da trigger que publica o JSON de uma tabela.
+> A pasta [`tools/SquareLabs.OracleAQ.ObjectGenerator`](tools/SquareLabs.OracleAQ.ObjectGenerator) traz um utilitário Windows Forms que, a partir de um `SELECT`, gera o tipo objeto, a fila e a trigger que enfileira as alterações de uma tabela.
 
 ## Opções de configuração
 
@@ -192,9 +188,8 @@ No modo RAW/JSON as chaves do JSON seguem as mesmas regras de nome do mapeamento
 | `CompatibilityLevel` | `Oracle19c` | Versão do Oracle (10g, 11g, 12c, 18c ou 19c). |
 | `DequeueWaitSeconds` | `5` | Quanto cada tentativa de dequeue espera por uma mensagem antes de checar o cancelamento. |
 | `RetryDelay` | `5 s` | Espera antes de reconectar após uma falha. |
-| `RegisterQueueUdt(fila, tipo)` | — | Associa uma fila ao tipo UDT que ela transporta (aceita `SCHEMA.NOME`). |
+| `RegisterQueueUdt(fila, tipo)` | — | **Obrigatório.** Associa uma fila ao tipo UDT que ela transporta (aceita `SCHEMA.NOME`). |
 | `RegisterQueueUdtWithSchema(fila, tipo, schema)` | — | Igual ao anterior, com o schema separado. |
-| `RegisterRawJsonQueue(fila)` | — | Marca uma fila como `RAW`/JSON independentemente da versão. |
 
 Registro de listeners:
 
@@ -232,11 +227,7 @@ Application     Contratos (IDequeueStrategy, IUdtMapper, IMessageDispatcher...),
 Infrastructure  ODP.NET: estratégias de dequeue, mapeadores, consumidor, Hosted Service e extensões de DI
 ```
 
-Os pontos de extensão são interfaces registradas no contêiner (`TryAdd`): você pode substituir, por exemplo, `IUdtMapper`, `IJsonMessageMapper` ou `IDequeueStrategyFactory` registrando sua implementação **antes** de chamar `AddOracleAQListeners`.
-
-## Migrando da versão 1.x
-
-Consulte o [CHANGELOG](CHANGELOG.md). Em resumo: .NET 10, `UseOracle10gCompatibilityMode` virou `CompatibilityLevel` (o antigo continua funcionando, marcado como obsoleto) e `IOracleAQListenerMarker` foi removido.
+Os pontos de extensão são interfaces registradas no contêiner (`TryAdd`): você pode substituir, por exemplo, `IUdtMapper` ou `IDequeueStrategyFactory` registrando sua implementação **antes** de chamar `AddOracleAQListeners`.
 
 ## Contribuindo
 

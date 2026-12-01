@@ -53,12 +53,13 @@ public class HostingTests
     }
 
     [Fact]
-    public async Task HostedService_EmOracle10g_NaoDeveExigirUdtNemRegistrarTipos()
+    public async Task HostedService_EmOracle10g_NaoDeveRegistrarClassesUdtDoDriver()
     {
         var consumer = new Mock<IQueueConsumer>();
         consumer.Setup(c => c.RunAsync(It.IsAny<ListenerDescriptor>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         var registrar = new Mock<IUdtTypeRegistrar>();
-        var options = new OracleAQListenerOptions { CompatibilityLevel = OracleCompatibilityLevel.Oracle10g };
+        var options = new OracleAQListenerOptions { CompatibilityLevel = OracleCompatibilityLevel.Oracle10g }
+            .RegisterQueueUdt("FILA_PEDIDOS", "TIPO_PEDIDO");
         using var service = BuildHostedService(ListenerDiscovery.DiscoverTypes([typeof(PedidoListener)]), options, consumer, registrar);
 
         await service.StartAsync(CancellationToken.None);

@@ -1,234 +1,205 @@
-using SquareLabs.OracleAQ.ObjectGenerator.Models;
 using System.Text;
+using SquareLabs.OracleAQ.ObjectGenerator.Models;
 
 namespace SquareLabs.OracleAQ.ObjectGenerator.Services;
 
 /// <summary>
-/// Gera os scripts SQL de fila AQ (payload RAW/JSON) e da trigger que a alimenta, compatíveis com Oracle 10g ou superior.
+/// Gera os scripts SQL de uma fila Oracle AQ com payload UDT (tipo objeto) e da trigger que a alimenta.
+/// Os scripts funcionam do Oracle 10g ao 19c e são consumidos pela biblioteca <c>SquareLabs.OracleAQ.Extensions</c>.
 /// </summary>
 public class OracleObjectGenerator
 {
-    /// <summary>
-    /// Gera o script da fila usando nomes padronizados a partir do nome-base.
-    /// </summary>
-    /// <param name="tableInfo">Tabela de origem.</param>
-    /// <param name="objectBaseName">Nome-base dos objetos.</param>
-    /// <returns>Script SQL.</returns>
-    public string GenerateQueue(TableInfo tableInfo, string objectBaseName)
-    {
-        var options = new GenerationOptions
-        {
-            TableName = tableInfo.TableName,
-            Schema = tableInfo.Owner,
-            QueueName = $"FILA_EVENTOS_{objectBaseName}",
-            QueueTableName = $"TB_FILA_{objectBaseName}",
-            Columns = tableInfo.Columns
-        };
-
-        return GenerateQueue(options);
-    }
+    private const string TextAttributeType = "VARCHAR2(4000)";
 
     /// <summary>
-    /// Gera o script da fila e da tabela de fila.
+    /// Gera o script do tipo objeto, da tabela de fila e da fila.
     /// </summary>
     /// <param name="options">Opções de geração.</param>
     /// <returns>Script SQL.</returns>
     public string GenerateQueue(GenerationOptions options)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("-- Criação da Queue Table e Queue para Oracle 10g");
-        sb.AppendLine("-- Execute este script como usuário com privilégios de AQ_ADMINISTRATOR_ROLE");
+        sb.AppendLine("-- Tipo objeto (payload), tabela de fila e fila Oracle AQ (compatível com Oracle 10g a 19c)");
+        sb.AppendLine("-- Execute como usuário com a role AQ_ADMINISTRATOR_ROLE e privilégio de CREATE TYPE.");
+        sb.AppendLine("-- Revise os tipos dos atributos conforme a tabela de origem (DESC) antes de executar:");
+        sb.AppendLine("-- eles foram inferidos pelo nome das colunas.");
+        sb.AppendLine();
+        sb.AppendLine($"CREATE OR REPLACE TYPE {options.Schema}.{options.TypeName} AS OBJECT (");
+
+        for (var i = 0; i < options.Columns.Count; i++)
+        {
+            var column = options.Columns[i];
+            var separator = i == options.Columns.Count - 1 ? string.Empty : ",";
+            sb.AppendLine($"  {column.Name} {ToAttributeType(column.OracleType)}{separator}");
+        }
+
+        sb.AppendLine(");");
+        sb.AppendLine("/");
         sb.AppendLine();
         sb.AppendLine("BEGIN");
-        sb.AppendLine("  -- Criar Queue Table");
         sb.AppendLine("  DBMS_AQADM.CREATE_QUEUE_TABLE(");
-        sb.AppendLine($"    queue_table        => '{options.QueueTableName}',");
-        sb.AppendLine("    queue_payload_type => 'RAW' -- Compatível com Oracle 10g");
+        sb.AppendLine($"    queue_table        => '{options.Schema}.{options.QueueTableName}',");
+        sb.AppendLine($"    queue_payload_type => '{options.Schema}.{options.TypeName}'");
         sb.AppendLine("  );");
         sb.AppendLine();
-        sb.AppendLine("  -- Criar Queue");
+        sb.AppendLine("  -- max_retries: após 5 falhas de processamento a mensagem segue para a fila de exceção (AQ$_<tabela>_E).");
         sb.AppendLine("  DBMS_AQADM.CREATE_QUEUE(");
-        sb.AppendLine($"    queue_name  => '{options.QueueName}',");
-        sb.AppendLine($"    queue_table => '{options.QueueTableName}'");
+        sb.AppendLine($"    queue_name  => '{options.Schema}.{options.QueueName}',");
+        sb.AppendLine($"    queue_table => '{options.Schema}.{options.QueueTableName}',");
+        sb.AppendLine("    max_retries => 5,");
+        sb.AppendLine("    retry_delay => 10");
         sb.AppendLine("  );");
         sb.AppendLine();
-        sb.AppendLine("  -- Iniciar Queue");
         sb.AppendLine("  DBMS_AQADM.START_QUEUE(");
-        sb.AppendLine($"    queue_name => '{options.QueueName}'");
+        sb.AppendLine($"    queue_name => '{options.Schema}.{options.QueueName}'");
         sb.AppendLine("  );");
-        sb.AppendLine();
-        sb.AppendLine($"  DBMS_OUTPUT.PUT_LINE('Queue {options.QueueName} criada e iniciada com sucesso.');");
         sb.AppendLine("END;");
         sb.AppendLine("/");
+        sb.AppendLine();
+        sb.AppendLine("-- Configuração na aplicação .NET:");
+        sb.AppendLine($"--   options.RegisterQueueUdt(\"{options.Schema}.{options.QueueName}\", \"{options.Schema}.{options.TypeName}\");");
 
         return sb.ToString();
     }
 
     /// <summary>
-    /// Gera o script da trigger (INSERT/UPDATE por linha) usando nomes padronizados.
-    /// </summary>
-    /// <param name="tableInfo">Tabela de origem.</param>
-    /// <param name="objectBaseName">Nome-base dos objetos.</param>
-    /// <returns>Script SQL.</returns>
-    public string GenerateTrigger(TableInfo tableInfo, string objectBaseName)
-    {
-        var options = new GenerationOptions
-        {
-            TableName = tableInfo.TableName,
-            Schema = tableInfo.Owner,
-            SourceSchema = tableInfo.Owner,
-            QueueName = $"FILA_EVENTOS_{objectBaseName}",
-            TriggerName = $"TRG_EVENTO_{objectBaseName}",
-            Columns = tableInfo.Columns,
-            DmlTypes = new List<TriggerDmlType> { TriggerDmlType.Insert, TriggerDmlType.Update },
-            ForEachRow = true
-        };
-
-        return GenerateTrigger(options);
-    }
-
-    /// <summary>
-    /// Gera o script da trigger que publica o JSON da linha na fila.
+    /// Gera o script da trigger que enfileira o objeto correspondente à linha afetada.
     /// </summary>
     /// <param name="options">Opções de geração.</param>
     /// <returns>Script SQL.</returns>
+    /// <exception cref="NotSupportedException">A trigger não é <c>FOR EACH ROW</c>: sem linha afetada não há <c>:NEW</c>/<c>:OLD</c>.</exception>
     public string GenerateTrigger(GenerationOptions options)
     {
+        if (!options.ForEachRow)
+        {
+            throw new NotSupportedException("O payload é montado a partir de :NEW/:OLD, que só existem em triggers FOR EACH ROW.");
+        }
+
         var fullTableName = string.IsNullOrEmpty(options.SourceSchema)
             ? options.TableName
             : $"{options.SourceSchema}.{options.TableName}";
+        var payloadType = $"{options.Schema}.{options.TypeName}";
+        var hasDelete = options.DmlTypes.Contains(TriggerDmlType.Delete);
 
         var sb = new StringBuilder();
-        sb.AppendLine($"-- Trigger para capturar eventos da tabela {fullTableName}");
-        sb.AppendLine($"-- e enviar para a queue {options.QueueName}");
+        sb.AppendLine($"-- Trigger que publica na fila {options.QueueName} os eventos da tabela {fullTableName}");
         sb.AppendLine();
 
-        // Cabeçalho da trigger com tipos de DML
-        var dmlTypes = string.Join(" OR ", options.DmlTypes.Select(t => t.ToString().ToUpper()));
+        var dmlTypes = string.Join(" OR ", options.DmlTypes.Select(t => t.ToString().ToUpperInvariant()));
         sb.AppendLine($"CREATE OR REPLACE TRIGGER {options.Schema}.{options.TriggerName}");
         sb.AppendLine($"AFTER {dmlTypes} ON {fullTableName}");
-
         if (options.ForEachRow)
         {
             sb.AppendLine("FOR EACH ROW");
         }
 
         sb.AppendLine("DECLARE");
-        sb.AppendLine("  v_json_payload       CLOB;");
-        sb.AppendLine("  v_raw_payload        RAW(4000);");
-        sb.AppendLine("  v_enqueue_options    DBMS_AQ.ENQUEUE_OPTIONS_T;");
-        sb.AppendLine("  v_message_properties DBMS_AQ.MESSAGE_PROPERTIES_T;");
-        sb.AppendLine("  v_message_handle     RAW(16);");
-        sb.AppendLine();
-        sb.AppendLine("  FUNCTION escape_json_string(p_string IN VARCHAR2) RETURN VARCHAR2 IS");
-        sb.AppendLine("  BEGIN");
-        sb.AppendLine("    RETURN REPLACE(NVL(p_string, ''), '''', '''''');");
-        sb.AppendLine("  END;");
-        sb.AppendLine();
+        sb.AppendLine("  l_enqueue_options    DBMS_AQ.ENQUEUE_OPTIONS_T;");
+        sb.AppendLine("  l_message_properties DBMS_AQ.MESSAGE_PROPERTIES_T;");
+        sb.AppendLine("  l_message_id         RAW(16);");
+        sb.AppendLine($"  l_payload            {payloadType};");
         sb.AppendLine("BEGIN");
-        sb.AppendLine($"  -- DEBUG: Início da execução da Trigger {options.TriggerName}");
-        sb.AppendLine($"  DBMS_OUTPUT.PUT_LINE('--- [DEBUG] Trigger {options.TriggerName} INICIADA ---');");
 
-        // Adicionar debug para coluna primária se existir
-        var primaryColumn = options.Columns.FirstOrDefault(c => c.Name.StartsWith("CD_"));
-        if (primaryColumn != null)
+        var condition = BuildCondition(options);
+        var indent = condition is null ? "  " : "    ";
+        if (condition is not null)
         {
-            sb.AppendLine($"  DBMS_OUTPUT.PUT_LINE('[DEBUG] {primaryColumn.Name}: ' || :NEW.{primaryColumn.Name});");
+            sb.AppendLine($"  IF {condition} THEN");
         }
 
-        sb.AppendLine();
-
-        // Adicionar condição para colunas específicas se especificadas
-        if (options.SpecificColumns.Any() && options.DmlTypes.Contains(TriggerDmlType.Update))
+        if (hasDelete)
         {
-            sb.AppendLine("  -- Verificar se as colunas específicas foram alteradas");
-            var columnConditions = options.SpecificColumns.Select(col =>
-                $"UPDATING('{col}')").ToList();
-            sb.AppendLine($"  IF {string.Join(" OR ", columnConditions)} THEN");
+            sb.AppendLine($"{indent}IF DELETING THEN");
+            AppendPayload(sb, options, "OLD", indent + "  ", payloadType);
+            sb.AppendLine($"{indent}ELSE");
+            AppendPayload(sb, options, "NEW", indent + "  ", payloadType);
+            sb.AppendLine($"{indent}END IF;");
         }
         else
         {
-            sb.AppendLine("  -- Condições para envio da mensagem (ajustar conforme necessário)");
-            sb.AppendLine("  -- Exemplo: IF :NEW.DT_EXCLUSAO IS NULL THEN");
-            sb.AppendLine("  IF TRUE THEN -- Remover esta condição ou ajustar conforme necessário");
+            AppendPayload(sb, options, "NEW", indent, payloadType);
         }
 
         sb.AppendLine();
-        sb.AppendLine("    DBMS_OUTPUT.PUT_LINE('[DEBUG] Condição principal atendida. Montando payload JSON...');");
-        sb.AppendLine();
-        sb.AppendLine("    -- Construir JSON com os dados da tabela");
-        sb.AppendLine("    v_json_payload := '{'");
+        sb.AppendLine($"{indent}DBMS_AQ.ENQUEUE(");
+        sb.AppendLine($"{indent}  queue_name         => '{options.Schema}.{options.QueueName}',");
+        sb.AppendLine($"{indent}  enqueue_options    => l_enqueue_options,");
+        sb.AppendLine($"{indent}  message_properties => l_message_properties,");
+        sb.AppendLine($"{indent}  payload            => l_payload,");
+        sb.AppendLine($"{indent}  msgid              => l_message_id);");
 
-        // Gerar campos do JSON baseado nas colunas
-        for (int i = 0; i < options.Columns.Count; i++)
+        if (condition is not null)
         {
-            var column = options.Columns[i];
-            var isLast = i == options.Columns.Count - 1;
-            var jsonFieldName = ToCamelCase(column.Name);
-
-            if (column.OracleType.Contains("DATE"))
-            {
-                sb.AppendLine($"                      || '\"{jsonFieldName}\":\"'           || TO_CHAR(:NEW.{column.Name}, 'YYYY-MM-DD\"T\"HH24:MI:SS') || '\"'{(isLast ? "" : " || ','")}");
-            }
-            else if (column.OracleType.Contains("NUMBER"))
-            {
-                sb.AppendLine($"                      || '\"{jsonFieldName}\":'                || NVL(TO_CHAR(:NEW.{column.Name}), 'null'){(isLast ? "" : " || ','")}");
-            }
-            else
-            {
-                sb.AppendLine($"                      || '\"{jsonFieldName}\":\"'               || escape_json_string(:NEW.{column.Name}) || '\"'{(isLast ? "" : " || ','")}");
-            }
+            sb.AppendLine("  END IF;");
         }
 
-        // Adicionar campo de timestamp do evento
-        sb.AppendLine("                      || ',\"dataEvento\":\"'           || TO_CHAR(SYSDATE, 'YYYY-MM-DD\"T\"HH24:MI:SS') || '\"'");
-        sb.AppendLine("                      || '}';");
-        sb.AppendLine();
-        sb.AppendLine("    DBMS_OUTPUT.PUT_LINE('[DEBUG] Payload JSON montado. Enfileirando...');");
-        sb.AppendLine("    v_raw_payload := UTL_RAW.CAST_TO_RAW(v_json_payload);");
-        sb.AppendLine();
-        sb.AppendLine("    DBMS_AQ.ENQUEUE(");
-        sb.AppendLine($"      queue_name         => '{options.QueueName}',");
-        sb.AppendLine("      payload            => v_raw_payload,");
-        sb.AppendLine("      enqueue_options    => v_enqueue_options,");
-        sb.AppendLine("      message_properties => v_message_properties,");
-        sb.AppendLine("      msgid              => v_message_handle");
-        sb.AppendLine("    );");
-        sb.AppendLine("    DBMS_OUTPUT.PUT_LINE('[DEBUG] Mensagem enfileirada com sucesso.');");
-        sb.AppendLine();
-        sb.AppendLine("  END IF; -- Fim da condição principal");
-        sb.AppendLine();
-        sb.AppendLine($"  DBMS_OUTPUT.PUT_LINE('--- [DEBUG] Trigger {options.TriggerName} FINALIZADA ---');");
-        sb.AppendLine();
-        sb.AppendLine("EXCEPTION");
-        sb.AppendLine("  WHEN OTHERS THEN");
-        sb.AppendLine("    DBMS_OUTPUT.PUT_LINE('[DEBUG] ERRO FATAL NA TRIGGER: ' || SQLERRM);");
-        sb.AppendLine("    RAISE;");
+        if (options.SwallowErrors)
+        {
+            sb.AppendLine("EXCEPTION");
+            sb.AppendLine("  WHEN OTHERS THEN");
+            sb.AppendLine("    -- Uma falha ao enfileirar não pode derrubar a transação da tabela monitorada.");
+            sb.AppendLine("    -- Registre o erro (SQLERRM) em uma tabela de log se precisar auditar eventos perdidos.");
+            sb.AppendLine("    NULL;");
+        }
+
         sb.AppendLine("END;");
         sb.AppendLine("/");
 
         return sb.ToString();
     }
 
-    private string ToCamelCase(string input)
+    /// <summary>
+    /// Monta a condição que decide se o evento deve ser enviado, ou <see langword="null"/> quando todo evento é enviado.
+    /// </summary>
+    private static string? BuildCondition(GenerationOptions options)
     {
-        if (string.IsNullOrEmpty(input))
-            return input;
-
-        var parts = input.Split('_', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0)
-            return input.ToLower();
-
-        var result = parts[0].ToLower();
-
-        for (int i = 1; i < parts.Length; i++)
+        var restrictsUpdate = options.SpecificColumns.Count > 0 && options.DmlTypes.Contains(TriggerDmlType.Update);
+        if (!restrictsUpdate)
         {
-            if (parts[i].Length > 0)
-            {
-                result += char.ToUpper(parts[i][0]) + parts[i].Substring(1).ToLower();
-            }
+            return null;
         }
 
-        return result;
+        var parts = new List<string>();
+        if (options.DmlTypes.Contains(TriggerDmlType.Insert))
+        {
+            parts.Add("INSERTING");
+        }
+
+        if (options.DmlTypes.Contains(TriggerDmlType.Delete))
+        {
+            parts.Add("DELETING");
+        }
+
+        parts.AddRange(options.SpecificColumns.Select(column => $"UPDATING('{column}')"));
+        return string.Join(" OR ", parts);
+    }
+
+    private static void AppendPayload(StringBuilder sb, GenerationOptions options, string row, string indent, string payloadType)
+    {
+        sb.AppendLine($"{indent}l_payload := {payloadType}(");
+        for (var i = 0; i < options.Columns.Count; i++)
+        {
+            var separator = i == options.Columns.Count - 1 ? ");" : ",";
+            sb.AppendLine($"{indent}  :{row}.{options.Columns[i].Name}{separator}");
+        }
+    }
+
+    /// <summary>
+    /// Converte o tipo inferido da coluna em um tipo de atributo permissivo (sem precisão/tamanho que possa causar overflow).
+    /// </summary>
+    private static string ToAttributeType(string oracleType)
+    {
+        var type = oracleType.ToUpperInvariant();
+        if (type.StartsWith("NUMBER", StringComparison.Ordinal))
+        {
+            return "NUMBER";
+        }
+
+        if (type.StartsWith("VARCHAR2", StringComparison.Ordinal) || type.StartsWith("CHAR", StringComparison.Ordinal))
+        {
+            return TextAttributeType;
+        }
+
+        return type;
     }
 }

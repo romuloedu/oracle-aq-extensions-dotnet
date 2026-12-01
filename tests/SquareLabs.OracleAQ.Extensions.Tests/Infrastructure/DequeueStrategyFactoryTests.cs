@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Oracle.ManagedDataAccess.Client;
 using SquareLabs.OracleAQ.Extensions.Application.Interfaces;
 using SquareLabs.OracleAQ.Extensions.Application.Options;
 using SquareLabs.OracleAQ.Extensions.Application.Services;
@@ -18,15 +19,14 @@ public class DequeueStrategyFactoryTests
         services.AddLogging();
         services.AddSingleton(options);
         services.AddSingleton<IUdtMapper, UdtMapper>();
-        services.AddSingleton<IJsonMessageMapper, JsonMessageMapper>();
         services.AddSingleton<NativeUdtDequeueStrategy>();
-        services.AddSingleton<RawJsonDequeueStrategy>();
+        services.AddSingleton<PlSqlUdtDequeueStrategy>();
         var provider = services.BuildServiceProvider();
         return new DequeueStrategyFactory(options, provider);
     }
 
     [Theory]
-    [InlineData(OracleCompatibilityLevel.Oracle10g, typeof(RawJsonDequeueStrategy))]
+    [InlineData(OracleCompatibilityLevel.Oracle10g, typeof(PlSqlUdtDequeueStrategy))]
     [InlineData(OracleCompatibilityLevel.Oracle11g, typeof(NativeUdtDequeueStrategy))]
     [InlineData(OracleCompatibilityLevel.Oracle12c, typeof(NativeUdtDequeueStrategy))]
     [InlineData(OracleCompatibilityLevel.Oracle18c, typeof(NativeUdtDequeueStrategy))]
@@ -39,23 +39,46 @@ public class DequeueStrategyFactoryTests
     }
 
     [Fact]
-    public void Create_DeveUsarRawJsonParaFilaDeclaradaMesmoEm19c()
+    public void BuildScript_DeveDequeuearOTipoELerCadaAtributoPorBind()
     {
-        var options = new OracleAQListenerOptions().RegisterRawJsonQueue("FILA_PEDIDOS");
-        var factory = Build(options);
+        var script = PlSqlUdtDequeueStrategy.BuildScript("VENDAS.TIPO_PEDIDO",
+        [
+            new PlSqlUdtDequeueStrategy.AttributeBinding("CD_PEDIDO", OracleDbType.Decimal),
+            new PlSqlUdtDequeueStrategy.AttributeBinding("CLIENTE", OracleDbType.Varchar2),
+        ]);
 
-        factory.Create(ListenerDiscovery.Describe(typeof(PedidoListener))).Should().BeOfType<RawJsonDequeueStrategy>();
-        factory.Create(ListenerDiscovery.Describe(typeof(ItemListener))).Should().BeOfType<NativeUdtDequeueStrategy>();
+        script.Should().Contain("l_payload            VENDAS.TIPO_PEDIDO;")
+            .And.Contain(":wait_seconds").And.Contain(":queue_name").And.Contain(":dequeued")
+            .And.Contain("DBMS_AQ.DEQUEUE").And.Contain("-25228")
+            .And.Contain(":a0 := l_payload.\"CD_PEDIDO\";")
+            .And.Contain(":a1 := l_payload.\"CLIENTE\";");
     }
 
-    [Fact]
-    public void ScriptRawJson_DeveUsarApenasVariaveisDeBindEDBMS_AQ()
-    {
-        var script = RawJsonDequeueStrategy.DequeueScript;
+    [Theory]
+    [InlineData("NUMBER", OracleDbType.Decimal)]
+    [InlineData("integer", OracleDbType.Decimal)]
+    [InlineData("VARCHAR2", OracleDbType.Varchar2)]
+    [InlineData("CHAR", OracleDbType.Varchar2)]
+    [InlineData("DATE", OracleDbType.Date)]
+    [InlineData("TIMESTAMP(6)", OracleDbType.TimeStamp)]
+    [InlineData("TIMESTAMP", OracleDbType.TimeStamp)]
+    public void ToDbType_DeveMapearTiposSuportados(string oracleType, OracleDbType expected)
+        => PlSqlUdtDequeueStrategy.ToDbType(oracleType).Should().Be(expected);
 
-        script.Should().Contain(":wait_seconds").And.Contain(":queue_name")
-            .And.Contain(":payload_output").And.Contain(":dequeued")
-            .And.Contain("DBMS_AQ.DEQUEUE").And.Contain("-25228");
+    [Theory]
+    [InlineData("CLOB")]
+    [InlineData("TIPO_ANINHADO")]
+    public void ToDbType_DeveRetornarNuloParaTiposNaoSuportados(string oracleType)
+        => PlSqlUdtDequeueStrategy.ToDbType(oracleType).Should().BeNull();
+
+    [Fact]
+    public async Task PlSqlUdt_DeveExigirUdtRegistrado()
+    {
+        var strategy = new PlSqlUdtDequeueStrategy(new OracleAQListenerOptions(), new UdtMapper(), Microsoft.Extensions.Logging.Abstractions.NullLogger<PlSqlUdtDequeueStrategy>.Instance);
+
+        var act = () => strategy.DequeueAsync(new OracleConnection(), ListenerDiscovery.Describe(typeof(PedidoListener)), CancellationToken.None);
+
+        await act.Should().ThrowAsync<SquareLabs.OracleAQ.Extensions.Domain.Exceptions.OracleAQConfigurationException>().WithMessage("*RegisterQueueUdt*");
     }
 
     [Fact]

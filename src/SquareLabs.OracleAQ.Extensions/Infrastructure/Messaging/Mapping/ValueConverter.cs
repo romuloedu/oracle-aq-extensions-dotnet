@@ -1,11 +1,10 @@
 using System.Globalization;
-using System.Text.Json;
 using Oracle.ManagedDataAccess.Types;
 
 namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging.Mapping;
 
 /// <summary>
-/// Converte valores vindos do Oracle (tipos <c>Oracle*</c>, <see cref="JsonElement"/> ou primitivos .NET)
+/// Converte valores vindos do Oracle (tipos <c>Oracle*</c> ou primitivos .NET)
 /// para o tipo da propriedade de destino.
 /// </summary>
 internal static class ValueConverter
@@ -72,22 +71,6 @@ internal static class ValueConverter
 
         return System.Convert.ChangeType(value, underlying, CultureInfo.InvariantCulture);
     }
-
-    /// <summary>
-    /// Converte um <see cref="JsonElement"/> em um valor CLR simples (<see cref="string"/>, <see cref="decimal"/>,
-    /// <see cref="bool"/> ou <see langword="null"/>). Objetos e arrays são devolvidos como o próprio elemento.
-    /// </summary>
-    /// <param name="element">O elemento JSON.</param>
-    /// <returns>O valor CLR correspondente.</returns>
-    public static object? FromJson(JsonElement element) => element.ValueKind switch
-    {
-        JsonValueKind.Null or JsonValueKind.Undefined => null,
-        JsonValueKind.String => element.GetString(),
-        JsonValueKind.True => true,
-        JsonValueKind.False => false,
-        JsonValueKind.Number => element.TryGetDecimal(out var d) ? d : element.GetDouble(),
-        _ => element,
-    };
 
     private static object? Unwrap(object? value) => value switch
     {

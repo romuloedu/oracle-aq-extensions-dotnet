@@ -82,6 +82,7 @@ FROM VENDAS.PEDIDO";
                 Schema = tableInfo.Owner,
                 SourceSchema = tableInfo.Owner,
                 QueueName = $"FILA_EVENTOS_{objectBaseName}",
+                TypeName = $"TIPO_EVENTO_{objectBaseName}",
                 QueueTableName = $"TB_FILA_{objectBaseName}",
                 TriggerName = $"TRG_EVENTO_{objectBaseName}",
                 Columns = tableInfo.Columns,

@@ -6,8 +6,8 @@ namespace SquareLabs.OracleAQ.Extensions.Domain.Enums;
 public enum OracleCompatibilityLevel
 {
     /// <summary>
-    /// Oracle 10g. O driver não consegue resolver UDTs neste banco; a biblioteca consome filas com payload
-    /// <c>RAW</c> contendo JSON via PL/SQL (<c>DBMS_AQ</c>).
+    /// Oracle 10g. O driver não consegue resolver UDTs neste banco; a biblioteca faz o dequeue da fila UDT
+    /// via PL/SQL (<c>DBMS_AQ</c>) e lê os atributos do objeto como valores escalares.
     /// </summary>
     Oracle10g = 10,
 

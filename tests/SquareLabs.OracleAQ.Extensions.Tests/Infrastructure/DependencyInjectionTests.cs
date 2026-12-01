@@ -33,7 +33,6 @@ public class DependencyInjectionTests
         using var provider = services.BuildServiceProvider();
 
         provider.GetRequiredService<IUdtMapper>().Should().NotBeNull();
-        provider.GetRequiredService<IJsonMessageMapper>().Should().NotBeNull();
         provider.GetRequiredService<IDequeueStrategyFactory>().Should().NotBeNull();
         provider.GetRequiredService<IMessageDispatcher>().Should().NotBeNull();
         provider.GetRequiredService<IQueueConsumer>().Should().NotBeNull();

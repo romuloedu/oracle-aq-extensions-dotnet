@@ -80,8 +80,7 @@ public class SqlParser
             tableInfo.Columns.Add(new ColumnInfo
             {
                 Name = $"CD_{tableName}",
-                OracleType = "NUMBER",
-                IsNullable = false
+                OracleType = "NUMBER"
             });
             
             return;
@@ -147,8 +146,7 @@ public class SqlParser
             return new ColumnInfo
             {
                 Name = columnName.ToUpper(),
-                OracleType = "VARCHAR2(100)", // Tipo padrão para expressões
-                IsNullable = true
+                OracleType = "VARCHAR2(100)" // Tipo padrão para expressões
             };
         }
         
@@ -162,8 +160,7 @@ public class SqlParser
             return new ColumnInfo
             {
                 Name = columnName.ToUpper(),
-                OracleType = InferOracleType(columnName),
-                IsNullable = true
+                OracleType = InferOracleType(columnName)
             };
         }
         

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SquareLabs.OracleAQ.Extensions.Application.Interfaces;
 using SquareLabs.OracleAQ.Extensions.Application.Options;
+using SquareLabs.OracleAQ.Extensions.Domain.Enums;
 using SquareLabs.OracleAQ.Extensions.Domain.Exceptions;
 
 namespace SquareLabs.OracleAQ.Extensions.Infrastructure.Hosting;
@@ -34,7 +35,8 @@ internal sealed partial class OracleAQHostedService(
         EnsureConfiguration();
         LogStarting(listeners.Count, options.CompatibilityLevel);
 
-        if (listeners.Any(l => !options.UsesRawJson(l.Queue)))
+        // No dequeue via PL/SQL o driver nunca resolve o UDT, então não há classes IOracleCustomType a validar.
+        if (!options.CompatibilityLevel.RequiresPlSqlDequeue())
         {
             udtRegistrar.Register(AppDomain.CurrentDomain.GetAssemblies()
                 .Where(a => listeners.Any(l => l.ListenerType.Assembly == a || l.MessageType.Assembly == a)));
@@ -50,7 +52,7 @@ internal sealed partial class OracleAQHostedService(
     private void EnsureConfiguration()
     {
         var missing = registry.Listeners
-            .Where(l => !options.UsesRawJson(l.Queue) && !options.TryGetUdtTypeName(l.Queue, out _))
+            .Where(l => !options.TryGetUdtTypeName(l.Queue, out _))
             .Select(l => l.Queue.Value)
             .Distinct()
             .ToList();
@@ -59,7 +61,7 @@ internal sealed partial class OracleAQHostedService(
         {
             throw new OracleAQConfigurationException(
                 $"Nenhum tipo UDT registrado para as filas: {string.Join(", ", missing)}. " +
-                "Use options.RegisterQueueUdt(fila, tipo) ou options.RegisterRawJsonQueue(fila).");
+                "Use options.RegisterQueueUdt(fila, tipo).");
         }
     }
 

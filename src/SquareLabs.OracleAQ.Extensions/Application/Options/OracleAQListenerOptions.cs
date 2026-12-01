@@ -9,7 +9,6 @@ namespace SquareLabs.OracleAQ.Extensions.Application.Options;
 public sealed class OracleAQListenerOptions
 {
     private readonly Dictionary<string, string> _queueToUdtMap = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _rawJsonQueues = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Nome da connection string (seção <c>ConnectionStrings</c> da configuração). Padrão: <c>DefaultConnection</c>.
@@ -25,27 +24,6 @@ public sealed class OracleAQListenerOptions
     /// Versão do Oracle com a qual a biblioteca deve ser compatível. Padrão: <see cref="OracleCompatibilityLevel.Oracle19c"/>.
     /// </summary>
     public OracleCompatibilityLevel CompatibilityLevel { get; set; } = OracleCompatibilityLevel.Oracle19c;
-
-    /// <summary>
-    /// Atalho legado para <see cref="CompatibilityLevel"/>: <see langword="true"/> equivale a
-    /// <see cref="OracleCompatibilityLevel.Oracle10g"/>.
-    /// </summary>
-    [Obsolete("Use CompatibilityLevel = OracleCompatibilityLevel.Oracle10g.")]
-    public bool UseOracle10gCompatibilityMode
-    {
-        get => CompatibilityLevel == OracleCompatibilityLevel.Oracle10g;
-        set
-        {
-            if (value)
-            {
-                CompatibilityLevel = OracleCompatibilityLevel.Oracle10g;
-            }
-            else if (CompatibilityLevel == OracleCompatibilityLevel.Oracle10g)
-            {
-                CompatibilityLevel = OracleCompatibilityLevel.Oracle19c;
-            }
-        }
-    }
 
     /// <summary>
     /// Tempo máximo, em segundos, que cada tentativa de dequeue aguarda uma mensagem antes de verificar o
@@ -84,26 +62,6 @@ public sealed class OracleAQListenerOptions
     /// <returns>As próprias opções, para encadeamento.</returns>
     public OracleAQListenerOptions RegisterQueueUdtWithSchema(string queueName, string udtTypeName, string schemaOwner)
         => RegisterQueueUdt(queueName, $"{schemaOwner}.{udtTypeName}");
-
-    /// <summary>
-    /// Declara que a fila possui payload <c>RAW</c> contendo JSON, independentemente da versão configurada em
-    /// <see cref="CompatibilityLevel"/>.
-    /// </summary>
-    /// <param name="queueName">Nome da fila (opcionalmente <c>SCHEMA.FILA</c>).</param>
-    /// <returns>As próprias opções, para encadeamento.</returns>
-    public OracleAQListenerOptions RegisterRawJsonQueue(string queueName)
-    {
-        _rawJsonQueues.Add(OracleIdentifier.Parse(queueName).Value);
-        return this;
-    }
-
-    /// <summary>
-    /// Indica se a fila deve ser consumida como <c>RAW</c>/JSON.
-    /// </summary>
-    /// <param name="queue">A fila a verificar.</param>
-    /// <returns><see langword="true"/> se a fila usa payload <c>RAW</c> com JSON.</returns>
-    public bool UsesRawJson(OracleIdentifier queue)
-        => CompatibilityLevel.RequiresRawJsonPayload() || _rawJsonQueues.Contains(queue.Value);
 
     /// <summary>
     /// Obtém o tipo UDT registrado para a fila.

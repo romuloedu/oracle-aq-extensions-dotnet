@@ -1,12 +1,12 @@
 # Oracle AQ Object Generator
 
-Utilitário Windows Forms que gera, a partir de um `SELECT`, os scripts de fila Oracle AQ (payload `RAW` com JSON) e da trigger que a alimenta. Os scripts funcionam do Oracle 10g ao 19c e são consumidos pela biblioteca `SquareLabs.OracleAQ.Extensions` com `CompatibilityLevel = Oracle10g` ou `RegisterRawJsonQueue(...)`.
+Utilitário Windows Forms que gera, a partir de um `SELECT`, os scripts do tipo objeto, da fila Oracle AQ e da trigger que a alimenta. Os scripts funcionam do Oracle 10g ao 19c e são consumidos pela biblioteca `SquareLabs.OracleAQ.Extensions`.
 
 ## Funcionalidades
 
-Esta ferramenta permite gerar automaticamente os seguintes objetos Oracle compatíveis com Oracle 10g:
+Esta ferramenta permite gerar automaticamente os seguintes objetos Oracle (10g a 19c):
 
-- **Queue Table e Queue**: Para mensageria usando Oracle Advanced Queuing (AQ)
+- **Tipo objeto, Queue Table e Queue**: Para mensageria usando Oracle Advanced Queuing (AQ)
 - **Trigger**: Para capturar eventos da tabela e enviar mensagens para a queue
 
 ## Como usar
@@ -61,22 +61,29 @@ FROM VENDAS.PEDIDO
 
 ### Objetos gerados:
 
-#### Queue (compatível com Oracle 10g):
+#### Tipo objeto, tabela de fila e fila (Oracle 10g a 19c):
 ```sql
+CREATE OR REPLACE TYPE MEU_SCHEMA.TIPO_EVENTO_PEDIDO AS OBJECT (
+  CD_PEDIDO NUMBER,
+  NM_CLIENTE VARCHAR2(4000),
+  VL_TOTAL NUMBER,
+  DS_STATUS VARCHAR2(4000),
+  DT_PEDIDO DATE
+);
+/
+
 BEGIN
   DBMS_AQADM.CREATE_QUEUE_TABLE(
-    queue_table        => 'TB_FILA_PEDIDO',
-    queue_payload_type => 'RAW'
-  );
+    queue_table        => 'MEU_SCHEMA.TB_FILA_PEDIDO',
+    queue_payload_type => 'MEU_SCHEMA.TIPO_EVENTO_PEDIDO');
 
   DBMS_AQADM.CREATE_QUEUE(
-    queue_name  => 'FILA_EVENTOS_PEDIDO',
-    queue_table => 'TB_FILA_PEDIDO'
-  );
+    queue_name  => 'MEU_SCHEMA.FILA_EVENTOS_PEDIDO',
+    queue_table => 'MEU_SCHEMA.TB_FILA_PEDIDO',
+    max_retries => 5,
+    retry_delay => 10);
 
-  DBMS_AQADM.START_QUEUE(
-    queue_name => 'FILA_EVENTOS_PEDIDO'
-  );
+  DBMS_AQADM.START_QUEUE(queue_name => 'MEU_SCHEMA.FILA_EVENTOS_PEDIDO');
 END;
 /
 ```
@@ -87,51 +94,54 @@ CREATE OR REPLACE TRIGGER MEU_SCHEMA.TRG_EVENTO_PEDIDO
 AFTER INSERT OR UPDATE ON VENDAS.PEDIDO
 FOR EACH ROW
 DECLARE
-  v_json_payload       CLOB;
-  v_raw_payload        RAW(4000);
-  v_enqueue_options    DBMS_AQ.ENQUEUE_OPTIONS_T;
-  v_message_properties DBMS_AQ.MESSAGE_PROPERTIES_T;
-  v_message_handle     RAW(16);
-
-  FUNCTION escape_json_string(p_string IN VARCHAR2) RETURN VARCHAR2 IS
-  BEGIN
-    RETURN REPLACE(NVL(p_string, ''), '''', '''''');
-  END;
-
+  l_enqueue_options    DBMS_AQ.ENQUEUE_OPTIONS_T;
+  l_message_properties DBMS_AQ.MESSAGE_PROPERTIES_T;
+  l_message_id         RAW(16);
+  l_payload            MEU_SCHEMA.TIPO_EVENTO_PEDIDO;
 BEGIN
-  -- Lógica de construção do JSON e enfileiramento da mensagem
-  -- ...
+  l_payload := MEU_SCHEMA.TIPO_EVENTO_PEDIDO(:NEW.CD_PEDIDO, :NEW.NM_CLIENTE, :NEW.VL_TOTAL, :NEW.DS_STATUS, :NEW.DT_PEDIDO);
+
+  DBMS_AQ.ENQUEUE(
+    queue_name         => 'MEU_SCHEMA.FILA_EVENTOS_PEDIDO',
+    enqueue_options    => l_enqueue_options,
+    message_properties => l_message_properties,
+    payload            => l_payload,
+    msgid              => l_message_id);
+EXCEPTION
+  WHEN OTHERS THEN
+    NULL; -- uma falha ao enfileirar não derruba a transação da tabela monitorada
 END;
 /
 ```
 
 ### Exemplo com colunas específicas:
 
-Se você configurar **Colunas específicas** como `DS_STATUS, VL_TOTAL`, a trigger gerada incluirá:
+Se você configurar **Colunas específicas** como `DS_STATUS, VL_TOTAL`, a trigger gerada só enfileira quando uma delas é alterada (inserções continuam sendo enviadas):
 
 ```sql
--- Verificar se as colunas específicas foram alteradas
-IF UPDATING('DS_STATUS') OR UPDATING('VL_TOTAL') THEN
-  -- Construir JSON e enviar para fila...
+IF INSERTING OR UPDATING('DS_STATUS') OR UPDATING('VL_TOTAL') THEN
+  -- monta o objeto e enfileira
 END IF;
+```
+
+### Uso na aplicação .NET
+
+```csharp
+services.AddOracleAQListeners(options =>
+{
+    options.CompatibilityLevel = OracleCompatibilityLevel.Oracle10g;   // ou Oracle19c etc.
+    options.RegisterQueueUdt("MEU_SCHEMA.FILA_EVENTOS_PEDIDO", "MEU_SCHEMA.TIPO_EVENTO_PEDIDO");
+});
 ```
 
 ## Características
 
-### Compatibilidade Oracle 10g – 19c
-- Usa **RAW** como payload type (não depende de UDT)
-- Scripts compatíveis com sintaxe Oracle 10g
-- Utiliza UTL_RAW.CAST_TO_RAW para conversão
-
-### Geração automática
-- **Parser SQL**: Extrai automaticamente colunas e metadados da instrução SELECT
-- **Inferência de tipos**: Sugere tipos Oracle baseados na nomenclatura das colunas
-- **JSON payload**: Gera automaticamente a estrutura JSON baseada nas colunas
-
-### Funcionalidades da interface
-- **Abas separadas**: Cada tipo de objeto em sua própria aba
-- **Botões de cópia**: Facilita a cópia individual de cada script
-- **Validação**: Verifica se os campos obrigatórios foram preenchidos
+- **Fila UDT em qualquer versão**: o payload é um tipo objeto; a trigger enfileira o objeto, sem montar texto.
+- **Trigger enxuta**: sem logs de depuração e, por padrão, com a exceção do enqueue ignorada para nunca derrubar a transação do ERP.
+- **Parser SQL**: extrai tabela e colunas da instrução SELECT.
+- **Inferência de tipos**: sugere tipos Oracle pelo nome das colunas (`CD_*` → `NUMBER`, `DT_*` → `DATE`...). **Revise os tipos** com `DESC` na tabela antes de executar: um tipo incompatível faz o enqueue falhar (silenciosamente, se a exceção estiver sendo ignorada).
+- **DML**: INSERT, UPDATE e/ou DELETE (em DELETE o objeto é montado com `:OLD`). Apenas triggers `FOR EACH ROW` são suportadas.
+- **Interface**: abas separadas, botões de cópia e validação dos campos.
 
 ## Estrutura do projeto
 

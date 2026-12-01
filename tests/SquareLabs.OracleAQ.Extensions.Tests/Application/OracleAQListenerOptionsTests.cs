@@ -1,4 +1,3 @@
-#pragma warning disable CS0618 // testa o atalho legado marcado como obsoleto
 using SquareLabs.OracleAQ.Extensions.Application.Options;
 using SquareLabs.OracleAQ.Extensions.Domain.Enums;
 using SquareLabs.OracleAQ.Extensions.Domain.Exceptions;
@@ -50,40 +49,6 @@ public class OracleAQListenerOptionsTests
     [Fact]
     public void TryGetUdtTypeName_DeveRetornarFalsoParaFilaNaoRegistrada()
         => new OracleAQListenerOptions().TryGetUdtTypeName(OracleIdentifier.Parse("X"), out _).Should().BeFalse();
-
-    [Fact]
-    public void UsesRawJson_DeveSerVerdadeiroParaOracle10gOuFilaDeclarada()
-    {
-        var queue = OracleIdentifier.Parse("FILA");
-        var options = new OracleAQListenerOptions();
-        options.UsesRawJson(queue).Should().BeFalse();
-
-        options.RegisterRawJsonQueue("fila");
-        options.UsesRawJson(queue).Should().BeTrue();
-
-        new OracleAQListenerOptions { CompatibilityLevel = OracleCompatibilityLevel.Oracle10g }
-            .UsesRawJson(OracleIdentifier.Parse("OUTRA")).Should().BeTrue();
-    }
-
-    [Fact]
-    public void UseOracle10gCompatibilityMode_DeveEspelharCompatibilityLevel()
-    {
-        var options = new OracleAQListenerOptions { UseOracle10gCompatibilityMode = true };
-        options.CompatibilityLevel.Should().Be(OracleCompatibilityLevel.Oracle10g);
-
-        options.UseOracle10gCompatibilityMode = false;
-        options.CompatibilityLevel.Should().Be(OracleCompatibilityLevel.Oracle19c);
-    }
-
-    [Fact]
-    public void UseOracle10gCompatibilityMode_FalseNaoDeveAlterarOutrasVersoes()
-    {
-        var options = new OracleAQListenerOptions { CompatibilityLevel = OracleCompatibilityLevel.Oracle12c };
-
-        options.UseOracle10gCompatibilityMode = false;
-
-        options.CompatibilityLevel.Should().Be(OracleCompatibilityLevel.Oracle12c);
-    }
 
     [Fact]
     public void Validator_DeveAceitarOpcoesPadrao()

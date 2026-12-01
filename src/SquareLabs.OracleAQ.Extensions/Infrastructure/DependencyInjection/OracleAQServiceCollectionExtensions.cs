@@ -77,11 +77,10 @@ public static class OracleAQServiceCollectionExtensions
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<OracleAQListenerOptions>>().Value);
 
         services.TryAddSingleton<IUdtMapper, UdtMapper>();
-        services.TryAddSingleton<IJsonMessageMapper, JsonMessageMapper>();
         services.TryAddSingleton<IUdtTypeRegistrar, UdtTypeRegistrar>();
         services.TryAddSingleton<IOracleConnectionFactory, OracleConnectionFactory>();
         services.TryAddSingleton<NativeUdtDequeueStrategy>();
-        services.TryAddSingleton<RawJsonDequeueStrategy>();
+        services.TryAddSingleton<PlSqlUdtDequeueStrategy>();
         services.TryAddSingleton<IDequeueStrategyFactory, DequeueStrategyFactory>();
         services.TryAddSingleton<IMessageDispatcher, MessageDispatcher>();
         services.TryAddSingleton<IQueueConsumer, QueueConsumer>();
