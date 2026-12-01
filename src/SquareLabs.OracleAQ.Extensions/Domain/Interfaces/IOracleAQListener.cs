@@ -1,22 +1,28 @@
-using SquareLabs.OracleAQ.Extensions.Infrastructure.Messaging;
+namespace SquareLabs.OracleAQ.Extensions.Domain.Interfaces;
 
-namespace SquareLabs.OracleAQ.Extensions.Domain.Interfaces
+/// <summary>
+/// Contrato de um consumidor de mensagens de uma fila Oracle AQ.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A classe que implementa esta interface deve ser decorada com
+/// <see cref="Attributes.OracleAQListenerAttribute"/>. Cada mensagem é processada em um escopo de
+/// injeção de dependência próprio, portanto o listener pode receber serviços <c>Scoped</c> (como um <c>DbContext</c>).
+/// </para>
+/// <para>
+/// A mensagem é consumida dentro de uma transação: se <see cref="HandleMessageAsync"/> concluir com sucesso a
+/// transação é confirmada; se lançar uma exceção, a mensagem retorna para a fila.
+/// </para>
+/// </remarks>
+/// <typeparam name="TMessage">Tipo da mensagem entregue ao listener (deve ter construtor público sem parâmetros).</typeparam>
+public interface IOracleAQListener<in TMessage>
+    where TMessage : class
 {
     /// <summary>
-    /// Interface para um listener Oracle AQ que processa mensagens do tipo TMessage.
-    /// Esta interface define o contrato para um listener que se inscreve em uma fila Oracle AQ
+    /// Processa uma mensagem recebida da fila.
     /// </summary>
-    /// <typeparam name="TMessage">O tipo de mensagem que este listener processa.</typeparam>
-    public interface IOracleAQListener<in TMessage> : IOracleAQListenerMarker
-        where TMessage : class
-    {
-        /// <summary>
-        /// Manipula a mensagem recebida da fila Oracle AQ.
-        /// Este método é chamado quando uma nova mensagem está disponível na fila.
-        /// </summary>
-        /// <param name="message">A mensagem recebida da fila.</param>
-        /// <param name="cancellationToken">O token de cancelamento.</param>
-        /// <returns>Uma tarefa que representa a operação assíncrona.</returns>
-        Task HandleMessageAsync(TMessage message, CancellationToken cancellationToken);
-    }
+    /// <param name="message">A mensagem já mapeada para <typeparamref name="TMessage"/>.</param>
+    /// <param name="cancellationToken">Token sinalizado quando a aplicação está sendo encerrada.</param>
+    /// <returns>Uma tarefa que representa o processamento assíncrono.</returns>
+    Task HandleMessageAsync(TMessage message, CancellationToken cancellationToken);
 }
