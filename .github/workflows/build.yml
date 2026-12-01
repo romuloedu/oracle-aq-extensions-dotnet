@@ -7,7 +7,7 @@ on:
     branches: [main, develop]
 
 env:
-  DOTNET_VERSION: '8.0.x'
+  DOTNET_VERSION: '10.0.x'
   PROJECT_PATH: './src/SquareLabs.OracleAQ.Extensions/SquareLabs.OracleAQ.Extensions.csproj'
   TEST_PROJECT_PATH: './tests/SquareLabs.OracleAQ.Extensions.Tests/SquareLabs.OracleAQ.Extensions.Tests.csproj'
 

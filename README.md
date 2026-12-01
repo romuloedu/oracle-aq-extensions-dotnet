@@ -1,253 +1,255 @@
-# Oracle AQ Extensions for .NET
+# SquareLabs.OracleAQ.Extensions
 
 [![NuGet](https://img.shields.io/nuget/v/SquareLabs.OracleAQ.Extensions?style=for-the-badge&logo=nuget)](https://www.nuget.org/packages/SquareLabs.OracleAQ.Extensions/)
-[![Build Status](https://img.shields.io/github/actions/workflow/status/romuloedu/oracle-aq-extensions-dotnet/build.yml?style=for-the-badge&logo=github)](https://github.com/romuloedu/oracle-aq-extensions-dotnet/actions/workflows/build.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](https://github.com/romuloedu/oracle-aq-extensions-dotnet/blob/main/LICENSE)
+[![Build](https://img.shields.io/github/actions/workflow/status/romuloedu/oracle-aq-extensions-dotnet/build.yml?style=for-the-badge&logo=github)](https://github.com/romuloedu/oracle-aq-extensions-dotnet/actions/workflows/build.yml)
+[![.NET](https://img.shields.io/badge/.NET-10%20LTS-512BD4?style=for-the-badge&logo=dotnet)](https://dotnet.microsoft.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
-Uma biblioteca .NET leve e resiliente para criar listeners (Hosted Services) para o Oracle Advanced Queuing (AQ). Integra-se com injeção de dependência para descobrir e gerenciar seus processadores de mensagens de forma automática, com lógica de reconexão e mapeamento de UDTs embutidos.
+**Consuma filas Oracle Advanced Queuing (AQ) com a mesma simplicidade de um `IHostedService`.**
+Escreva uma classe, implemente uma interface e deixe a biblioteca cuidar de conexão, transação, mapeamento e reconexão — do **Oracle 10g ao 19c**.
+
+```csharp
+[OracleAQListener("FILA_PEDIDOS")]
+public sealed class PedidoListener(IPedidoService pedidos) : IOracleAQListener<PedidoMessage>
+{
+    public Task HandleMessageAsync(PedidoMessage message, CancellationToken cancellationToken)
+        => pedidos.ProcessarAsync(message, cancellationToken);
+}
+```
 
 ---
 
-## 🤔 Por que usar esta biblioteca?
+## Por que usar
 
-Interagir com o Oracle Advanced Queuing em uma aplicação .NET moderna pode ser verboso e complexo, especialmente ao tentar criar serviços de background robustos e resilientes. Esta biblioteca abstrai toda a complexidade de gerenciamento de conexões, transações de fila, mapeamento de objetos e descoberta de serviços, permitindo que você foque no que realmente importa: **a sua lógica de negócio.**
+Consumir o Oracle AQ direto com ODP.NET exige abrir conexões, controlar transações, tratar *timeouts* de dequeue, reconectar após quedas de rede e converter *User-Defined Types* (UDT) em objetos de negócio. Tudo isso se repete em cada projeto. Esta biblioteca resolve esse código de infraestrutura uma única vez:
 
-## ✨ Principais Recursos
+| Você escreve | A biblioteca cuida de |
+| --- | --- |
+| A regra de negócio no `HandleMessageAsync` | Conexão, transação e *commit/rollback* por mensagem |
+| Uma classe POCO para a mensagem | Mapeamento UDT/JSON → POCO, com conversão de tipos |
+| `AddOracleAQListeners(...)` | Descoberta dos listeners e ciclo de vida do *Hosted Service* |
+| Nada | Reconexão automática, cancelamento limpo e logs estruturados |
 
-* **🚀 Descoberta Automática:** Apenas implemente a interface `IOracleAQListener<T>` e a biblioteca irá descobrir, registrar e executar seu listener automaticamente.
-* **🔌 Integração com DI:** Desenhado desde o início para funcionar perfeitamente com o container de injeção de dependência do .NET. Injete qualquer serviço (como um `DbContext` do EF Core ou um `IHubContext` do SignalR) em seus listeners.
-* **💪 Resiliência Embutida:** O serviço de escuta lida automaticamente com perdas de conexão com o Oracle, esperando um tempo e tentando se reconectar, garantindo que sua aplicação continue funcionando.
-* **🔄 Mapeamento de UDT:** Mapeie os User-Defined Types (UDT) do Oracle para classes C# (POCOs) de forma limpa e declarativa usando atributos.
-* **🏗️ Arquitetura Limpa:** Construído com os princípios da Clean Architecture para garantir um código desacoplado, testável e de fácil manutenção.
-* **🕊️ Leve e Sem Dependências Externas:** Além do driver oficial da Oracle, a biblioteca não adiciona dependências desnecessárias ao seu projeto.
+## Principais recursos
 
-## 📚 Documentação e Guia de Início Rápido
+- **Descoberta automática** — qualquer classe com `[OracleAQListener]` e `IOracleAQListener<T>` é registrada e executada.
+- **Injeção de dependência nativa** — cada mensagem roda em um escopo próprio: injete `DbContext`, `HttpClient`, repositórios etc.
+- **Entrega transacional** — *commit* quando o listener conclui; *rollback* (a mensagem volta para a fila) quando ele lança exceção.
+- **Compatibilidade Oracle 10g → 19c** com uma única opção (`CompatibilityLevel`).
+- **Mapeamento flexível** — por nome (`CD_PEDIDO` ⇄ `CdPedido`), por atributo (`[OracleUdtProperty]`) e com conversão automática (`decimal` → `int`, texto → data, `"S"`/`"N"` → `bool`...).
+- **Resiliente** — reconecta sozinho após falhas e respeita o `CancellationToken` no encerramento da aplicação.
+- **Seguro** — nomes de fila/tipo são validados como identificadores Oracle; nada é concatenado em SQL sem validação.
+- **Moderno** — .NET 10 (LTS), *nullable reference types*, logging com `LoggerMessage` e documentação XML completa (IntelliSense).
 
-### 📦 Instalação
-
-A instalação é feita através do gerenciador de pacotes NuGet:
+## Instalação
 
 ```bash
 dotnet add package SquareLabs.OracleAQ.Extensions
 ```
 
-### 🔧 Configuração do Mapeamento UDT
+Requisitos: **.NET 10** ou superior e um banco Oracle **10g – 19c** com o AQ habilitado.
 
-Primeiro, você precisa criar uma factory para o seu tipo UDT do Oracle. Esta classe implementa as interfaces necessárias do driver Oracle:
+## Início rápido
+
+### 1. Defina a mensagem
+
+A mensagem é um POCO com construtor público sem parâmetros. As propriedades são preenchidas pelo nome do campo Oracle, ignorando maiúsculas/minúsculas e o `_`.
 
 ```csharp
-using Oracle.ManagedDataAccess.Client;
-using Oracle.ManagedDataAccess.Types;
-
-public class PedidoUdtFactory : IOracleCustomType, IOracleCustomTypeFactory
+public class PedidoMessage
 {
-    // Implementação da factory para mapear o UDT Oracle para a classe C#
-    [OracleObjectMapping("ID")]
-    public decimal? Id { get; set; }
+    public int CdPedido { get; set; }          // CD_PEDIDO
+    public string? Cliente { get; set; }       // CLIENTE
+    public decimal? Valor { get; set; }        // VALOR
+    public DateTime? DataEvento { get; set; }  // DATA_EVENTO
 
-    [OracleObjectMapping("DESCRICAO")]
-    public string? Descricao { get; set; }
-
-    [OracleObjectMapping("VALOR")]
-    public decimal? Valor { get; set; }
-
-    public IOracleCustomType CreateObject()
-    {
-        return new PedidoUdtFactory();
-    }
-
-    public void FromCustomObject(OracleConnection con, object udt)
-    {
-        if (udt is PedidoDto pedido)
-        {
-            Id = pedido.Id;
-            Descricao = pedido.Descricao;
-            Valor = pedido.Valor;
-        }
-    }
-
-    public void ToCustomObject(OracleConnection con, object udt)
-    {
-        // Conversão do UDT Oracle para o objeto customizado
-    }
+    [OracleUdtProperty("DS_STATUS")]           // quando o nome Oracle for diferente
+    public string? Situacao { get; set; }
 }
 ```
 
-### 📝 Definição da Mensagem (DTO)
-
-Crie uma classe C# que representa sua mensagem, usando os atributos de mapeamento:
+### 2. Implemente o listener
 
 ```csharp
 using SquareLabs.OracleAQ.Extensions.Domain.Attributes;
-
-public class PedidoDto
-{
-    [OracleUdtProperty("ID")]
-    public decimal? Id { get; set; }
-
-    [OracleUdtProperty("DESCRICAO")]
-    public string? Descricao { get; set; }
-
-    [OracleUdtProperty("VALOR")]
-    public decimal? Valor { get; set; }
-}
-```
-
-### 🎯 Implementação do Listener
-
-Implemente a interface `IOracleAQListener<T>` para processar as mensagens:
-
-```csharp
-using Microsoft.Extensions.Logging;
 using SquareLabs.OracleAQ.Extensions.Domain.Interfaces;
 
-public class PedidoListener : IOracleAQListener<PedidoDto>
+[OracleAQListener("FILA_PEDIDOS")]
+public sealed class PedidoListener(IPedidoService pedidos, ILogger<PedidoListener> logger)
+    : IOracleAQListener<PedidoMessage>
 {
-    private readonly ILogger<PedidoListener> _logger;
-    private readonly IPedidoService _pedidoService;
-
-    public PedidoListener(ILogger<PedidoListener> logger, IPedidoService pedidoService)
+    public async Task HandleMessageAsync(PedidoMessage message, CancellationToken cancellationToken)
     {
-        _logger = logger;
-        _pedidoService = pedidoService;
-    }
+        logger.LogInformation("Processando pedido {Pedido}", message.CdPedido);
 
-    public string QueueName => "PEDIDOS_QUEUE";
-
-    public async Task ProcessMessageAsync(PedidoDto message, CancellationToken cancellationToken)
-    {
-        _logger.LogInformation("Processando pedido {PedidoId}", message.Id);
-        
-        try
-        {
-            await _pedidoService.ProcessarPedidoAsync(message, cancellationToken);
-            _logger.LogInformation("Pedido {PedidoId} processado com sucesso", message.Id);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Erro ao processar pedido {PedidoId}", message.Id);
-            throw; // Re-throw para que a mensagem seja colocada de volta na fila
-        }
+        // Se lançar exceção, a transação sofre rollback e a mensagem volta para a fila.
+        await pedidos.ProcessarAsync(message, cancellationToken);
     }
 }
 ```
 
-### ⚙️ Registro no Program.cs
-
-Configure a biblioteca no seu `Program.cs`:
+### 3. Registre na aplicação
 
 ```csharp
+using SquareLabs.OracleAQ.Extensions.Domain.Enums;
 using SquareLabs.OracleAQ.Extensions.Infrastructure;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = Host.CreateApplicationBuilder(args);   // ou WebApplication.CreateBuilder(args)
 
-// Registrar seus serviços de negócio
 builder.Services.AddScoped<IPedidoService, PedidoService>();
 
-// Registrar os listeners Oracle AQ
 builder.Services.AddOracleAQListeners(options =>
 {
-    options.ConnectionStringName = "OracleConnection";
-    
-    // Configurar o mapeamento UDT
-    options.RegisterQueueUdt("PEDIDOS_QUEUE", "PEDIDO_UDT");
-    
-    // NOVO: Para Oracle 10g, habilite o modo de compatibilidade
-    // options.UseOracle10gCompatibilityMode = true;
+    options.ConnectionStringName = "OracleDb";
+    options.CompatibilityLevel   = OracleCompatibilityLevel.Oracle19c;   // padrão
+
+    // fila -> tipo de objeto (UDT) que trafega nela
+    options.RegisterQueueUdt("FILA_PEDIDOS", "TIPO_PEDIDO");
 });
 
-var app = builder.Build();
-
-// Configure o pipeline HTTP...
-
-app.Run();
+await builder.Build().RunAsync();
 ```
-
-E no seu `appsettings.json`:
 
 ```json
 {
   "ConnectionStrings": {
-    "OracleConnection": "Data Source=localhost:1521/XE;User Id=seu_usuario;Password=sua_senha;"
+    "OracleDb": "Data Source=meu-host:1521/meu_servico;User Id=app;Password=***;"
   }
 }
 ```
 
-## 🔧 Compatibilidade
+### 4. Declare a classe UDT do driver (filas com payload UDT)
 
-### .NET Framework
-- **.NET 6+** (suporte oficial)
-- **.NET Core 3.1+** (compatível)
-- **.NET Framework 4.8+** (compatível)
-
-### Banco de Dados Oracle
-- **Oracle 19c e superiores** (suporte oficial do driver Oracle)
-- **Oracle 12c+** (testado e funcional)
-- **Oracle 11g** (compatível, mas não oficialmente suportado pelo driver Oracle)
-- **Oracle 10g** (compatível com modo de compatibilidade habilitado - veja seção abaixo)
-
-**Nota:** Embora a biblioteca funcione com versões legadas como Oracle 11g e 10g, recomendamos usar Oracle 19c ou superior para melhor suporte e recursos de segurança.
-
-## 🔧 Compatibilidade com Oracle 10g
-
-Se você estiver usando Oracle 10g e encontrar o erro:
-
-```
-ORA-06550: linha 1, coluna 13:
-PLS-00306: número incorreto de tipos de argumentos na chamada para 'GET_TYPE_SHAPE'
-```
-
-Habilite o modo de compatibilidade Oracle 10g:
+O driver ODP.NET precisa conhecer o tipo Oracle. Declare a classe e a *factory* uma vez; a biblioteca valida os dois na inicialização e avisa no log se faltar algo.
 
 ```csharp
-services.AddOracleAQListeners(options =>
+[OracleCustomTypeMapping("TIPO_PEDIDO")]
+public class PedidoUdt : IOracleCustomType
 {
-    options.ConnectionStringName = "OracleConnection";
-    options.RegisterQueueUdt("SUA_FILA", "SEU_TIPO_UDT");
-    
-    // Habilita modo de compatibilidade com Oracle 10g
-    options.UseOracle10gCompatibilityMode = true;
+    [OracleObjectMapping("CD_PEDIDO")]   public decimal? CdPedido   { get; set; }
+    [OracleObjectMapping("CLIENTE")]     public string?  Cliente    { get; set; }
+    [OracleObjectMapping("VALOR")]       public decimal? Valor      { get; set; }
+    [OracleObjectMapping("DATA_EVENTO")] public DateTime? DataEvento { get; set; }
+    [OracleObjectMapping("DS_STATUS")]   public string?  Situacao   { get; set; }
+
+    public void ToCustomObject(OracleConnection con, object udt)
+    {
+        CdPedido   = (decimal?)OracleUdt.GetValue(con, udt, "CD_PEDIDO");
+        Cliente    = (string?)OracleUdt.GetValue(con, udt, "CLIENTE");
+        Valor      = (decimal?)OracleUdt.GetValue(con, udt, "VALOR");
+        DataEvento = (DateTime?)OracleUdt.GetValue(con, udt, "DATA_EVENTO");
+        Situacao   = (string?)OracleUdt.GetValue(con, udt, "DS_STATUS");
+    }
+
+    public void FromCustomObject(OracleConnection con, object udt) { /* só necessário para enfileirar */ }
+}
+
+public class PedidoUdtFactory : IOracleCustomTypeFactory
+{
+    public IOracleCustomType CreateObject() => new PedidoUdt();
+}
+```
+
+> Um exemplo completo e executável está em [`samples/SquareLabs.OracleAQ.Extensions.Console`](samples/SquareLabs.OracleAQ.Extensions.Console).
+
+## Compatibilidade com Oracle 10g a 19c
+
+A opção `CompatibilityLevel` escolhe a estratégia de consumo adequada para a versão do seu banco:
+
+| `CompatibilityLevel` | Banco | Payload da fila | Estratégia |
+| --- | --- | --- | --- |
+| `Oracle10g` | 10g | `RAW` com JSON (UTF-8) | `DBMS_AQ.DEQUEUE` via PL/SQL — não depende da resolução de UDT pelo driver |
+| `Oracle11g` | 11g | UDT | Dequeue nativo (`OracleAQQueue`) |
+| `Oracle12c` | 12c | UDT | Dequeue nativo |
+| `Oracle18c` | 18c | UDT | Dequeue nativo |
+| `Oracle19c` *(padrão)* | 19c | UDT | Dequeue nativo |
+
+```csharp
+// Banco legado (10g): a fila carrega JSON em um payload RAW
+builder.Services.AddOracleAQListeners(options =>
+{
+    options.ConnectionStringName = "OracleDb";
+    options.CompatibilityLevel   = OracleCompatibilityLevel.Oracle10g;
 });
 ```
 
-Este modo implementa estratégias de fallback específicas para contornar limitações do Oracle 10g com funções mais recentes do driver Oracle.
+Você também pode usar filas `RAW`/JSON em qualquer versão, queue a queue:
 
-📖 **[Guia Completo Oracle 10g](docs/Oracle10g-Compatibility.md)** | **[Exemplo Prático](docs/Oracle10g-Example.md)**
+```csharp
+options.RegisterRawJsonQueue("FILA_EVENTOS");   // consome como RAW/JSON mesmo em 19c
+```
 
-## 🤝 Como Contribuir
+No modo RAW/JSON as chaves do JSON seguem as mesmas regras de nome do mapeamento por UDT: `cdPedido`, `CD_PEDIDO` e `CdPedido` alimentam a propriedade `CdPedido`.
 
-Contribuições são muito bem-vindas! Para contribuir com o projeto:
+> A pasta [`tools/SquareLabs.OracleAQ.ObjectGenerator`](tools/SquareLabs.OracleAQ.ObjectGenerator) traz um utilitário Windows Forms que gera os scripts da fila `RAW` e da trigger que publica o JSON de uma tabela.
 
-### 📋 Processo de Contribuição
+## Opções de configuração
 
-1. **Fork** o repositório
-2. Crie uma **branch** para sua feature (`git checkout -b feature/minha-nova-feature`)
-3. **Commit** suas mudanças (`git commit -am 'feat: adiciona nova feature'`)
-4. **Push** para a branch (`git push origin feature/minha-nova-feature`)
-5. Abra um **Pull Request**
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `ConnectionStringName` | `"DefaultConnection"` | Nome da connection string em `ConnectionStrings`. |
+| `ConnectionString` | `null` | Connection string explícita; tem precedência sobre o nome. |
+| `CompatibilityLevel` | `Oracle19c` | Versão do Oracle (10g, 11g, 12c, 18c ou 19c). |
+| `DequeueWaitSeconds` | `5` | Quanto cada tentativa de dequeue espera por uma mensagem antes de checar o cancelamento. |
+| `RetryDelay` | `5 s` | Espera antes de reconectar após uma falha. |
+| `RegisterQueueUdt(fila, tipo)` | — | Associa uma fila ao tipo UDT que ela transporta (aceita `SCHEMA.NOME`). |
+| `RegisterQueueUdtWithSchema(fila, tipo, schema)` | — | Igual ao anterior, com o schema separado. |
+| `RegisterRawJsonQueue(fila)` | — | Marca uma fila como `RAW`/JSON independentemente da versão. |
 
-### 📝 Commits Semânticos
+Registro de listeners:
 
-Este projeto usa [Commits Semânticos](https://www.conventionalcommits.org/). Use os seguintes tipos:
+```csharp
+services.AddOracleAQListeners(o => { ... });                              // assembly de entrada
+services.AddOracleAQListeners(o => { ... }, typeof(Marker).Assembly);     // um ou mais assemblies
+services.AddOracleAQListener<PedidoListener>(o => { ... });              // um listener explícito
+```
 
-- **`feat:`** Nova funcionalidade
-- **`fix:`** Correção de bug
-- **`docs:`** Alterações na documentação
-- **`style:`** Formatação, ponto e vírgula ausente, etc
-- **`refactor:`** Refatoração de código
-- **`test:`** Adição ou correção de testes
-- **`chore:`** Manutenção, build, dependências
+## Como funciona
 
-**Exemplo:** `feat: adiciona suporte para múltiplas connection strings`
+Para cada listener a biblioteca mantém um laço de consumo:
 
-## 👨‍💻 Autor e Licença
+```
+conecta ─► BEGIN ─► dequeue (espera até DequeueWaitSeconds)
+                       │
+                       ├─ fila vazia ──────────────► ROLLBACK ─► repete
+                       └─ mensagem ─► mapeia ─► seu listener
+                                         ├─ sucesso ─► COMMIT   (mensagem removida da fila)
+                                         └─ exceção ─► ROLLBACK (mensagem volta para a fila)
+```
 
-**Autor:** Rômulo Eduardo ([@romuloedu](https://github.com/romuloedu))
+- **Falha de conexão ou listener?** O erro é registrado em log, a biblioteca aguarda `RetryDelay` e reconecta. Defina `max_retries` na fila Oracle para que mensagens problemáticas sigam para a *exception queue*.
+- **Mensagem com formato inesperado?** Um `MessageMappingException` informa qual campo falhou e a mensagem é tratada como uma falha de listener.
+- **Configuração incorreta** (fila sem tipo registrado, listener sem `[OracleAQListener]`, nome de fila inválido) falha **na inicialização**, com uma mensagem objetiva.
+- **Paralelismo:** cada listener consome sua fila em uma conexão própria. Para escalar o consumo de uma mesma fila, execute mais instâncias da aplicação.
 
-**Licença:** [MIT License](LICENSE)
+## Arquitetura
 
-## 🌟 Apoie o Projeto
+O código segue DDD/Clean Architecture em um único pacote:
 
-Se esta biblioteca foi útil para você, considere dar uma estrela ⭐ no repositório do GitHub! Isso ajuda outros desenvolvedores a descobrirem o projeto e motiva a continuidade do desenvolvimento.
+```
+Domain          Atributos, IOracleAQListener<T>, OracleIdentifier, OracleCompatibilityLevel, exceções
+Application     Contratos (IDequeueStrategy, IUdtMapper, IMessageDispatcher...), opções, descoberta de listeners
+Infrastructure  ODP.NET: estratégias de dequeue, mapeadores, consumidor, Hosted Service e extensões de DI
+```
 
-**[⭐ Dar uma estrela no GitHub](https://github.com/romuloedu/oracle-aq-extensions-dotnet)**
+Os pontos de extensão são interfaces registradas no contêiner (`TryAdd`): você pode substituir, por exemplo, `IUdtMapper`, `IJsonMessageMapper` ou `IDequeueStrategyFactory` registrando sua implementação **antes** de chamar `AddOracleAQListeners`.
+
+## Migrando da versão 1.x
+
+Consulte o [CHANGELOG](CHANGELOG.md). Em resumo: .NET 10, `UseOracle10gCompatibilityMode` virou `CompatibilityLevel` (o antigo continua funcionando, marcado como obsoleto) e `IOracleAQListenerMarker` foi removido.
+
+## Contribuindo
+
+Contribuições são bem-vindas!
+
+1. Faça um *fork* e crie uma branch para a sua alteração.
+2. Rode `dotnet test` — todos os testes devem passar.
+3. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
+4. Abra um *Pull Request* descrevendo a motivação.
+
+## Autor e licença
+
+Criado por **Rômulo Eduardo** ([@romuloedu](https://github.com/romuloedu)) — [SquareLabs](https://github.com/romuloedu/oracle-aq-extensions-dotnet).
+Distribuído sob a licença [MIT](LICENSE).
+
+Se a biblioteca ajudou o seu projeto, deixe uma ⭐ no [GitHub](https://github.com/romuloedu/oracle-aq-extensions-dotnet).
